@@ -11,6 +11,11 @@
     (function() {
       var theme = localStorage.getItem('pp_theme') || 'dark';
       document.documentElement.setAttribute('data-theme', theme);
+      // Route Guard: blokir akses langsung via URL tanpa sesi login sah (TC-31 / DEF-10)
+      if (!localStorage.getItem('pp_session_token') || localStorage.getItem('role') || localStorage.getItem('pixelpair_role')) {
+        sessionStorage.setItem('pp_redirect_after_login', 'riwayat.html');
+        window.location.replace('login.html');
+      }
     })();
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -78,7 +83,8 @@
               <tr>
                 <th>No. Pesanan</th>
                 <th>Tanggal</th>
-                <th>Pembeli &amp; Alamat</th> <th>Produk</th>
+                <th>Pembeli &amp; Alamat</th>
+                <th>Produk</th>
                 <th>Qty</th>
                 <th>Metode Bayar</th>
                 <th>Total</th>
@@ -86,12 +92,10 @@
                 <th>Aksi</th>
               </tr>
             </thead>
-            <tbody id="riwayat-tbody">
-            </tbody>
+            <tbody id="riwayat-tbody"></tbody>
           </table>
         </div>
 
-        <!-- Tampilan card untuk mobile (lebih nyaman dibaca daripada tabel sempit) -->
         <div class="riwayat-cards" id="riwayat-cards"></div>
       </div>
     </section>

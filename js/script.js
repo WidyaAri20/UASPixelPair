@@ -1,6 +1,6 @@
 /* ============================================================
-    PixelPair — app.js
-    JavaScript utama: Cart, Katalog Filter, Pemesanan, Riwayat
+    PixelPair — script.js
+    JavaScript utama: Auth & Security, Cart, Katalog, Pemesanan, Riwayat
    ============================================================ */
 
 'use strict';
@@ -95,11 +95,34 @@ const PRODUK_DATA = {
     },
 };
 
-/* =======================
-    UTILITAS & KONSTANTA
-   ======================= */
-const PROMOS = { PIXELNEW10: 0.10, HEMAT20: 0.20, GRATISONGKIR: 'free' };
-const fmt = (n) => 'Rp ' + n.toLocaleString('id-ID');
+/* =================================================
+    KODE PROMO DENGAN VALIDASI MASA BERLAKU (DEF-12)
+   ================================================= */
+const PROMOS = {
+    PIXELNEW10:   { type: 'percent', value: 0.10, expiredAt: '2027-12-31' },
+    HEMAT20:      { type: 'percent', value: 0.20, expiredAt: '2027-12-31' },
+    GRATISONGKIR: { type: 'free',    value: 0,    expiredAt: '2027-12-31' },
+    PIXELOLD50:   { type: 'percent', value: 0.50, expiredAt: '2025-01-01' }, // Kode kedaluwarsa (TC-33)
+    PROMO2024:    { type: 'percent', value: 0.15, expiredAt: '2024-12-31' }  // Kode kedaluwarsa
+};
+
+function validatePromoCode(rawCode) {
+    const kode = (rawCode || '').trim().toUpperCase();
+    if (!kode) {
+        return { valid: false, message: 'Masukkan kode promo terlebih dahulu' };
+    }
+    const promo = PROMOS[kode];
+    if (!promo) {
+        return { valid: false, message: '❌ Kode promo tidak valid' };
+    }
+    const expDate = new Date(promo.expiredAt + 'T23:59:59');
+    if (new Date() > expDate) {
+        return { valid: false, message: `⏰ Kode promo "${kode}" sudah kedaluwarsa (berakhir ${promo.expiredAt})` };
+    }
+    return { valid: true, promo, kode };
+}
+
+const fmt = (n) => 'Rp ' + Math.round(n).toLocaleString('id-ID');
 
 function showToast(msg, type = 'success') {
     const existing = document.getElementById('pp-toast');
@@ -108,37 +131,309 @@ function showToast(msg, type = 'success') {
     const toast = document.createElement('div');
     toast.id = 'pp-toast';
     toast.textContent = msg;
-    
-    // MENGGUNAKAN CSS VARIABLES AGAR OTOMATIS BERUBAH SAAT KLIK TEMA
-    const bgColor = type === 'error' ? '#EF4444' : 'var(--clr-surf)'; 
+
+    const bgColor = type === 'error' ? '#EF4444' : 'var(--clr-surf)';
     const textColor = type === 'error' ? '#fff' : 'var(--txt)';
     const borderColor = type === 'error' ? '#EF4444' : 'var(--clr-cyan)';
 
     toast.style.cssText = `
         position:fixed; bottom:24px; left:50%; transform:translateX(-50%);
         background: ${bgColor};
-        color: ${textColor}; 
+        color: ${textColor};
         padding: 12px 20px; border-radius:12px;
         font-size:.85rem; font-weight:600; z-index:99999;
         border: 1px solid ${borderColor};
         box-shadow: var(--sh-md);
         animation:ppToastIn .25s ease;
-        
-        /* Pengaturan responsif mobile */
-        width: calc(100% - 32px);  
-        max-width: 380px;          
-        text-align: center;        
-        white-space: normal;       
+        width: calc(100% - 32px);
+        max-width: 400px;
+        text-align: center;
+        white-space: normal;
         box-sizing: border-box;
     `;
 
     document.body.appendChild(toast);
-    setTimeout(() => { toast.style.opacity = '0'; toast.style.transition = 'opacity .3s'; setTimeout(() => toast.remove(), 300); }, 2500);
+    setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity .3s';
+        setTimeout(() => toast.remove(), 300);
+    }, 2800);
 }
 
-/* =============================
+/* ========================================================
+    SECURE STORAGE & INTEGRITY HELPER (DEF-09, DEF-11)
+   ======================================================== */
+const SecureStore = {
+    SECRET: 'PP#2026$Branova@IntegrityKey!',
+
+    hash(str) {
+        let h1 = 0xdeadbeef ^ str.length;
+        let h2 = 0x41c6ce57 ^ str.length;
+        for (let i = 0; i < str.length; i++) {
+            const ch = str.charCodeAt(i);
+            h1 = Math.imul(h1 ^ ch, 2654435761);
+            h2 = Math.imul(h2 ^ ch, 1597334677);
+        }
+        h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+        h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+        return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+    },
+
+    sign(payloadStr) {
+        return this.hash(this.SECRET + '::' + payloadStr + '::' + this.SECRET.split('').reverse().join(''));
+    },
+
+    pack(dataObj) {
+        const json = JSON.stringify(dataObj);
+        const encoded = btoa(encodeURIComponent(json));
+        const sig = this.sign(encoded);
+        return JSON.stringify({ v: 2, d: encoded, s: sig });
+    },
+
+    unpack(rawString) {
+        if (!rawString) return null;
+        try {
+            const wrapper = JSON.parse(rawString);
+            if (!wrapper || wrapper.v !== 2 || typeof wrapper.d !== 'string' || typeof wrapper.s !== 'string') {
+                return { tampered: true };
+            }
+            if (this.sign(wrapper.d) !== wrapper.s) {
+                return { tampered: true };
+            }
+            const json = decodeURIComponent(atob(wrapper.d));
+            return { tampered: false, data: JSON.parse(json) };
+        } catch {
+            return { tampered: true };
+        }
+    }
+};
+
+/* ========================================================
+    AUTH MODULE — Signed Token & Role Guard (DEF-01,07,08,09,10,11)
+   ======================================================== */
+const Auth = {
+    TOKEN_KEY: 'pp_session_token',
+    AKUN_KEY:  'pp_accounts_store',
+
+    /* Bersihkan legacy plain keys & deteksi upaya manipulasi role/session */
+    checkSecurityIntegrity() {
+        const tamperedKeys = ['role', 'pixelpair_role', 'pp_role', 'isAdmin', 'admin', 'pixelpair_auth'];
+        for (const k of tamperedKeys) {
+            const val = localStorage.getItem(k);
+            if (val !== null) {
+                localStorage.removeItem(k);
+                if (k !== 'pixelpair_auth') {
+                    this.forceRevoke('⚠️ Pelanggaran keamanan: manipulasi peran ("' + k + '") ditolak sistem!');
+                    return false;
+                }
+            }
+        }
+        return true;
+    },
+
+    forceRevoke(reasonMsg) {
+        localStorage.removeItem(this.TOKEN_KEY);
+        localStorage.removeItem('pixelpair_auth_email');
+        localStorage.removeItem('pixelpair_auth_nama');
+        Cart.clear();
+        BuyNow.clear();
+        localStorage.removeItem('pixelpair_form_pemesanan');
+        if (reasonMsg) {
+            alert(reasonMsg);
+        }
+        const page = window.location.pathname.split('/').pop() || 'index.html';
+        if (page !== 'login.html') {
+            window.location.replace('login.html');
+        }
+    },
+
+    getSession() {
+        if (!this.checkSecurityIntegrity()) return null;
+        const raw = localStorage.getItem(this.TOKEN_KEY);
+        if (!raw) return null;
+
+        const unpacked = SecureStore.unpack(raw);
+        if (!unpacked || unpacked.tampered) {
+            this.forceRevoke('⚠️ Sesi tidak valid atau telah dimodifikasi di Local Storage. Silakan login kembali.');
+            return null;
+        }
+
+        const session = unpacked.data;
+        // Validasi role secara ketat: hanya 'customer' yang diizinkan (mencegah eskalasi ke 'admin')
+        if (!session || session.role !== 'customer' || !session.email || (session.exp && Date.now() > session.exp)) {
+            this.forceRevoke('⚠️ Otorisasi sesi atau peran tidak sah! Akses diblokir.');
+            return null;
+        }
+        return session;
+    },
+
+    isLoggedIn() {
+        return this.getSession() !== null;
+    },
+
+    getAkunDB() {
+        const raw = localStorage.getItem(this.AKUN_KEY);
+        if (!raw) return {};
+        const unpacked = SecureStore.unpack(raw);
+        if (!unpacked || unpacked.tampered) return {};
+        return unpacked.data || {};
+    },
+
+    saveAkunDB(db) {
+        localStorage.setItem(this.AKUN_KEY, SecureStore.pack(db));
+    },
+
+    registerAccount({ nama, email, telepon, password }) {
+        const db = this.getAkunDB();
+        const key = email.toLowerCase();
+        db[key] = {
+            nama,
+            email: key,
+            telepon,
+            passHash: SecureStore.hash(key + '::' + password),
+            role: 'customer'
+        };
+        this.saveAkunDB(db);
+    },
+
+    verifyCredentials(email, password) {
+        const db = this.getAkunDB();
+        const key = email.toLowerCase();
+        const user = db[key];
+        if (!user) {
+            return { ok: false, reason: 'not_found' };
+        }
+        const inputHash = SecureStore.hash(key + '::' + password);
+        if (user.passHash !== inputHash) {
+            return { ok: false, reason: 'wrong_password' };
+        }
+        return { ok: true, user };
+    },
+
+    login(email, nama) {
+        const key = (email || '').toLowerCase();
+        const db = this.getAkunDB();
+        const resolvedName = nama || (db[key] && db[key].nama) || (key ? key.split('@')[0] : 'Pelanggan');
+
+        const payload = {
+            sub: SecureStore.hash(key),
+            email: key,
+            nama: resolvedName,
+            role: 'customer',
+            iat: Date.now(),
+            exp: Date.now() + 24 * 60 * 60 * 1000
+        };
+        localStorage.setItem(this.TOKEN_KEY, SecureStore.pack(payload));
+    },
+
+    logout() {
+        localStorage.removeItem(this.TOKEN_KEY);
+        localStorage.removeItem('pixelpair_auth_email');
+        localStorage.removeItem('pixelpair_auth_nama');
+        Cart.clear();
+        BuyNow.clear();
+        localStorage.removeItem('pixelpair_form_pemesanan');
+        sessionStorage.removeItem('pp_adding_more');
+    },
+
+    getEmail() {
+        const s = this.getSession();
+        return s ? s.email : '';
+    },
+
+    getNama() {
+        const s = this.getSession();
+        return s ? s.nama : 'Pengguna';
+    },
+
+    /* Wajib login untuk halaman privat (riwayat.html, pemesanan.html) — langsung redirect ke login.html (TC-31) */
+    enforceProtectedRoute() {
+        if (!this.isLoggedIn()) {
+            const currentPage = window.location.pathname.split('/').pop() || 'index.html';
+            sessionStorage.setItem('pp_redirect_after_login', currentPage);
+            window.location.replace('login.html');
+            return false;
+        }
+        return true;
+    },
+
+    /* Tampilkan modal login untuk aksi pada halaman publik (katalog/beranda/detail) */
+    requireLogin() {
+        if (this.isLoggedIn()) return true;
+        const currentPage = window.location.pathname.split('/').pop() || 'index.html';
+        sessionStorage.setItem('pp_redirect_after_login', currentPage);
+        const modal = document.getElementById('modal-login-required');
+        if (modal) modal.style.display = 'flex';
+        return false;
+    },
+
+    /* Update UI profil di navbar: tampilkan nama akun + konfirmasi logout (DEF-07 / TC-21) */
+    updateUI() {
+        const session = this.getSession();
+        const loggedIn = session !== null;
+
+        document.querySelectorAll('.navbar-actions').forEach(actions => {
+            const loginBtn = actions.querySelector('a[href="login.html"]');
+            let profileBtn = actions.querySelector('.profile-icon');
+
+            if (loggedIn) {
+                if (loginBtn) loginBtn.style.display = 'none';
+
+                if (!profileBtn) {
+                    profileBtn = document.createElement('button');
+                    profileBtn.type = 'button';
+                    profileBtn.className = 'btn-icon profile-icon';
+                    const hamburger = actions.querySelector('.hamburger-label');
+                    if (hamburger) {
+                        actions.insertBefore(profileBtn, hamburger);
+                    } else {
+                        actions.appendChild(profileBtn);
+                    }
+                }
+
+                const firstName = session.nama.split(' ')[0];
+                profileBtn.title = `Akun: ${session.nama} (${session.email})`;
+                profileBtn.style.cssText = 'width:auto;padding:0 10px;gap:6px;font-size:.82rem;font-weight:700;border-color:var(--clr-cyan);color:var(--txt);cursor:pointer;';
+                profileBtn.innerHTML = `<span>👤</span><span class="profile-account-name">${firstName}</span>`;
+
+                profileBtn.onclick = (e) => {
+                    e.preventDefault();
+                    showLogoutConfirmModal(session);
+                };
+            } else {
+                if (loginBtn) loginBtn.style.display = 'flex';
+                if (profileBtn) profileBtn.remove();
+            }
+        });
+
+        // Perbarui drawer menu mobile
+        document.querySelectorAll('.nav-links').forEach(nav => {
+            const existingLogout = nav.querySelector('.nav-mobile-logout');
+            if (existingLogout) existingLogout.remove();
+
+            const loginLink = nav.querySelector('a[href="login.html"]');
+            if (loggedIn) {
+                if (loginLink) loginLink.parentElement.style.display = 'none';
+                const li = document.createElement('li');
+                li.className = 'nav-mobile-logout';
+                li.innerHTML = `<a href="#" style="color:var(--clr-pink)">👤 ${session.nama.split(' ')[0]} (Keluar)</a>`;
+                li.querySelector('a').addEventListener('click', (e) => {
+                    e.preventDefault();
+                    const toggle = document.getElementById('nav-toggle');
+                    if (toggle) toggle.checked = false;
+                    showLogoutConfirmModal(session);
+                });
+                nav.appendChild(li);
+            } else if (loginLink) {
+                loginLink.parentElement.style.display = '';
+            }
+        });
+    }
+};
+
+/* ========================================================
     CART MODULE (LocalStorage)
-   ============================= */
+   ======================================================== */
 const Cart = {
     KEY: 'pixelpair_cart',
 
@@ -159,6 +454,7 @@ const Cart = {
         cart[id] = (cart[id] || 0) + 1;
         this.save(cart);
         showToast('✅ ' + PRODUK_DATA[id].nama + ' ditambahkan ke keranjang!');
+        updateAddingMoreBanner();
     },
 
     remove(id) {
@@ -168,7 +464,7 @@ const Cart = {
     },
 
     updateQty(id, qty) {
-        const q = parseInt(qty);
+        const q = parseInt(qty, 10);
         if (isNaN(q) || q < 1) return;
         const cart = this.get();
         cart[id] = q;
@@ -193,20 +489,17 @@ const Cart = {
 
     updateBadge() {
         document.querySelectorAll('.cart-count').forEach(el => {
-        el.textContent = this.count();
+            el.textContent = this.count();
         });
     },
 };
 
 /* ======================================================
-BUY NOW MODULE — untuk tombol "Beli" satuan
-Terpisah dari Cart agar produk yang ditekan "Beli"
-TIDAK ikut tercampur dengan isi keranjang yang lain.
-========================================================= */
+    BUY NOW MODULE — pembelian langsung satuan
+   ====================================================== */
 const BuyNow = {
     KEY: 'pixelpair_buynow',
 
-    /* Set produk tunggal yang akan dibeli langsung */
     set(id, qty = 1) {
         sessionStorage.setItem(this.KEY, JSON.stringify({ id, qty }));
     },
@@ -221,24 +514,31 @@ const BuyNow = {
     }
 };
 
-/* ===================================
-    RIWAYAT MODULE (LocalStorage)
-=================================== */
+/* ======================================================
+    RIWAYAT MODULE — Signed Storage (DEF-09 / TC-25)
+   ====================================================== */
 const Riwayat = {
-    KEY: 'pixelpair_riwayat',
+    KEY: 'pixelpair_riwayat_signed',
 
     get() {
-        try { return JSON.parse(localStorage.getItem(this.KEY)) || []; }
-        catch { return []; }
+        const raw = localStorage.getItem(this.KEY);
+        if (!raw) return [];
+        const unpacked = SecureStore.unpack(raw);
+        if (!unpacked || unpacked.tampered) {
+            showToast('⚠️ Data riwayat tidak valid atau dimodifikasi, direset demi keamanan.', 'error');
+            localStorage.removeItem(this.KEY);
+            return [];
+        }
+        return Array.isArray(unpacked.data) ? unpacked.data : [];
     },
 
     save(data) {
-        localStorage.setItem(this.KEY, JSON.stringify(data));
+        localStorage.setItem(this.KEY, SecureStore.pack(data));
     },
 
     add(order) {
         const list = this.get();
-        list.unshift(order); // terbaru di atas
+        list.unshift(order);
         this.save(list);
     },
 
@@ -247,151 +547,114 @@ const Riwayat = {
     }
 };
 
-/* ================================================
-    AUTH MODULE (LocalStorage — simulasi login)
-================================================ */
-const Auth = {
-    KEY: 'pixelpair_auth',
+/* ========================================================
+    MODALS: Login Required & Konfirmasi Logout (DEF-07)
+   ======================================================== */
+function injectGlobalModals() {
+    if (!document.getElementById('modal-login-required')) {
+        const loginModalHTML = `
+            <div id="modal-login-required" style="display:none">
+                <div class="modal-box">
+                    <div class="modal-icon">🔐</div>
+                    <h2>Login Diperlukan</h2>
+                    <p>Kamu harus login terlebih dahulu untuk menambahkan produk ke keranjang atau melakukan pembelian.</p>
+                    <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:24px">
+                        <a href="login.html" class="btn btn-primary">Login Sekarang &rarr;</a>
+                        <button type="button" class="btn btn-ghost" id="btn-modal-login-close">Nanti Saja</button>
+                    </div>
+                </div>
+            </div>`;
+        document.body.insertAdjacentHTML('beforeend', loginModalHTML);
 
-    isLoggedIn() {
-        return localStorage.getItem(this.KEY) === 'true';
-    },
-
-    login(email, nama) {
-        localStorage.setItem(this.KEY, 'true');
-        localStorage.setItem('pixelpair_auth_email', email || '');
-        if (nama) {
-        // Simpan nama ke "database" akun lokal agar bisa dipakai lagi saat login biasa
-        const akun = this.getAkunDB();
-        akun[email] = nama;
-        localStorage.setItem('pixelpair_akun_db', JSON.stringify(akun));
-        localStorage.setItem('pixelpair_auth_nama', nama);
-        } else {
-        // Login biasa (tanpa daftar) — cari nama dari akun DB berdasarkan email
-        const akun = this.getAkunDB();
-        const namaTersimpan = akun[email];
-        localStorage.setItem('pixelpair_auth_nama', namaTersimpan || (email ? email.split('@')[0] : 'Pengguna'));
-        }
-    },
-
-    getAkunDB() {
-        try { return JSON.parse(localStorage.getItem('pixelpair_akun_db')) || {}; }
-        catch { return {}; }
-    },
-
-    logout() {
-        localStorage.removeItem(this.KEY);
-        localStorage.removeItem('pixelpair_auth_email');
-        localStorage.removeItem('pixelpair_auth_nama');
-    },
-
-    getEmail() {
-        return localStorage.getItem('pixelpair_auth_email') || '';
-    },
-
-    getNama() {
-        return localStorage.getItem('pixelpair_auth_nama') || 'Pengguna';
-    },
-
-    /* Tampilkan modal "harap login" jika belum login.
-        Return true jika sudah login (boleh lanjut), false jika belum (modal ditampilkan). */
-    requireLogin() {
-        if (this.isLoggedIn()) return true;
-        sessionStorage.setItem('pp_redirect_after_login', window.location.pathname.split('/').pop() || 'index.html');
         const modal = document.getElementById('modal-login-required');
-        if (modal) modal.style.display = 'flex';
-        return false;
-    },
-
-    /* Tampilkan ikon profil di navbar-actions jika sudah login, sembunyikan tombol Login.
-        Pakai elemen TERPISAH (.profile-icon) supaya tidak ketimpa rule CSS yang
-        menyembunyikan .btn-outline di mobile (itu rule untuk tombol Login saja). */
-    updateUI() {
-        const loggedIn = this.isLoggedIn();
-        
-        document.querySelectorAll('.navbar-actions').forEach(actions => {
-            // 1. Cari atau buat kontainer untuk tombol aksi
-            const loginBtn = actions.querySelector('a[href="login.html"]');
-            let profileBtn = actions.querySelector('.profile-icon');
-
-            if (loggedIn) {
-                // Sembunyikan tombol Login asli
-                if (loginBtn) loginBtn.style.display = 'none';
-
-                // Jika profileBtn belum ada, buat baru
-                if (!profileBtn) {
-                    profileBtn = document.createElement('a');
-                    profileBtn.href = '#';
-                    profileBtn.className = 'btn-icon profile-icon';
-                    profileBtn.title = 'Akun: ' + this.getNama();
-                
-                    // Sisipkan sebelum tombol hamburger
-                    const hamburger = actions.querySelector('.hamburger-label');
-                    if (hamburger) {
-                        actions.insertBefore(profileBtn, hamburger);
-                    } else {
-                        actions.appendChild(profileBtn);
-                    }
-                }
-                
-                // Update ikon
-                profileBtn.textContent = '👤';
-                profileBtn.onclick = (e) => {
-                    e.preventDefault();
-                    if (confirm('Keluar dari akun ' + this.getNama().split(' ')[0] + '?')) {
-                        Auth.logout();
-                        location.reload();
-                    }
-                };
-            } else {
-                // Tampilkan kembali tombol Login, hapus ikon profil
-                if (loginBtn) loginBtn.style.display = 'flex'; // atau ''
-                if (profileBtn) profileBtn.remove();
-            }
+        document.getElementById('btn-modal-login-close')?.addEventListener('click', () => {
+            modal.style.display = 'none';
         });
-
-        // Perbarui menu hamburger untuk mobile
-        document.querySelectorAll('.nav-links').forEach(nav => {
-            // Hapus bagian pembuatan logoutLi yang menambahkan teks "Keluar"
-            const logoutLi = nav.querySelector('.nav-mobile-logout');
-            if (logoutLi) logoutLi.remove(); 
-            
-            if (loggedIn) {
-                // Sembunyikan link Login di mobile jika sudah login
-                const loginLink = nav.querySelector('a[href="login.html"]');
-                if (loginLink) loginLink.parentElement.style.display = 'none';
-            } else {
-                // Tampilkan kembali link Login jika belum login
-                const loginLink = nav.querySelector('a[href="login.html"]');
-                if (loginLink) loginLink.parentElement.style.display = '';
-            }
+        modal.addEventListener('click', e => {
+            if (e.target === modal) modal.style.display = 'none';
         });
     }
-};
 
-/* ==============================================
-    MODAL LOGIN REQUIRED — close handler global
-   ============================================== */
-function initLoginModal() {
-    const modal   = document.getElementById('modal-login-required');
-    if (!modal) return;
-    const closeBtn = document.getElementById('btn-modal-login-close');
-    if (closeBtn) {
-        closeBtn.addEventListener('click', () => { modal.style.display = 'none'; });
+    if (!document.getElementById('modal-logout-confirm')) {
+        const logoutModalHTML = `
+            <div id="modal-logout-confirm" style="display:none;position:fixed;inset:0;background:rgba(5,8,18,.78);backdrop-filter:blur(6px);z-index:99998;align-items:center;justify-content:center;padding:16px">
+                <div class="modal-box">
+                    <div class="modal-icon">👤</div>
+                    <h2>Profil Akun</h2>
+                    <p id="logout-account-info" style="font-weight:700;color:var(--txt);margin-bottom:6px"></p>
+                    <p style="font-size:.85rem;color:var(--txt2)">Apakah kamu yakin ingin keluar (logout)? Demi keamanan, keranjang belanja akan dikosongkan setelah logout.</p>
+                    <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:24px">
+                        <button type="button" class="btn btn-primary" id="btn-confirm-logout" style="background:#EF4444;border-color:#EF4444">Ya, Keluar</button>
+                        <button type="button" class="btn btn-ghost" id="btn-cancel-logout">Batal</button>
+                    </div>
+                </div>
+            </div>`;
+        document.body.insertAdjacentHTML('beforeend', logoutModalHTML);
+
+        const logoutModal = document.getElementById('modal-logout-confirm');
+        document.getElementById('btn-cancel-logout')?.addEventListener('click', () => {
+            logoutModal.style.display = 'none';
+        });
+        logoutModal.addEventListener('click', e => {
+            if (e.target === logoutModal) logoutModal.style.display = 'none';
+        });
+        document.getElementById('btn-confirm-logout')?.addEventListener('click', () => {
+            Auth.logout();
+            logoutModal.style.display = 'none';
+            showToast('👋 Berhasil logout. Keranjang dikosongkan.');
+            setTimeout(() => { window.location.href = 'index.html'; }, 700);
+        });
     }
-    modal.addEventListener('click', e => { if (e.target === modal) modal.style.display = 'none'; });
 }
 
+function showLogoutConfirmModal(session) {
+    const modal = document.getElementById('modal-logout-confirm');
+    const infoEl = document.getElementById('logout-account-info');
+    if (infoEl && session) {
+        infoEl.textContent = `${session.nama} (${session.email})`;
+    }
+    if (modal) modal.style.display = 'flex';
+}
 
+/* ========================================================
+    BANNER KEMBALI KE PEMESANAN (DEF-03 / TC-12)
+   ======================================================== */
+function updateAddingMoreBanner() {
+    if (sessionStorage.getItem('pp_adding_more') !== 'true') return;
+    const toolbar = document.querySelector('.katalog-toolbar');
+    if (!toolbar) return;
+
+    let banner = document.getElementById('banner-kembali-pemesanan');
+    if (!banner) {
+        banner = document.createElement('div');
+        banner.id = 'banner-kembali-pemesanan';
+        banner.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--clr-surf2);border:1px solid var(--clr-cyan);padding:12px 16px;border-radius:12px;margin-bottom:16px;';
+        toolbar.parentNode.insertBefore(banner, toolbar);
+    }
+
+    const totalItem = Cart.count();
+    banner.innerHTML = `
+        <span style="font-size:.88rem;color:var(--txt)">🛍 Mode tambah produk pesanan aktif (<strong>${totalItem}</strong> item tersimpan)</span>
+        <a href="pemesanan.html" id="btn-selesai-tambah" class="btn btn-primary btn-sm">Selesai &amp; Kembali ke Pemesanan →</a>
+    `;
+    banner.querySelector('#btn-selesai-tambah')?.addEventListener('click', () => {
+        sessionStorage.removeItem('pp_adding_more');
+    });
+}
+
+/* ========================================================
+    HALAMAN: KERANJANG BELANJA (DEF-04, DEF-12)
+   ======================================================== */
 function initKeranjang() {
-    const listEl    = document.getElementById('keranjang-list');
-    const countEl   = document.getElementById('cart-item-count');
-    const itemsEl   = document.getElementById('ringkasan-items');
-    const subEl     = document.getElementById('ringkasan-subtotal');
-    const ongkirEl  = document.getElementById('ringkasan-ongkir');
-    const ppnEl     = document.getElementById('ringkasan-ppn');
-    const totalEl   = document.getElementById('ringkasan-total');
-    const promoInput= document.getElementById('promo-input-cart');
+    const listEl     = document.getElementById('keranjang-list');
+    const countEl    = document.getElementById('cart-item-count');
+    const itemsEl    = document.getElementById('ringkasan-items');
+    const subEl      = document.getElementById('ringkasan-subtotal');
+    const ongkirEl   = document.getElementById('ringkasan-ongkir');
+    const diskonEl   = document.getElementById('ringkasan-diskon');
+    const ppnEl      = document.getElementById('ringkasan-ppn');
+    const totalEl    = document.getElementById('ringkasan-total');
+    const promoInput = document.getElementById('promo-input-cart');
 
     if (!listEl) return;
 
@@ -414,6 +677,7 @@ function initKeranjang() {
                 </div>`;
             if (itemsEl) itemsEl.innerHTML = '';
             [subEl, ongkirEl, ppnEl, totalEl].forEach(el => { if (el) el.textContent = 'Rp 0'; });
+            if (diskonEl) diskonEl.textContent = '— Rp 0';
             return;
         }
 
@@ -424,7 +688,6 @@ function initKeranjang() {
             return `
                 <div class="keranjang-item" data-id="${id}">
                     <img src="${p.gambar}" alt="${p.nama}" class="keranjang-img" />
-                
                     <div class="keranjang-detail">
                         <div>
                             <p class="keranjang-kategori">${p.kategori}</p>
@@ -432,7 +695,6 @@ function initKeranjang() {
                         </div>
                         <p class="keranjang-harga">${fmt(p.harga)}</p>
                     </div>
-
                     <div class="keranjang-actions-right">
                         <button class="keranjang-hapus" data-id="${id}" title="Hapus">✕</button>
                         <div class="keranjang-qty-wrap">
@@ -444,19 +706,20 @@ function initKeranjang() {
                 </div>`;
         }).join('');
 
-        // Kalkulasi
-        const subtotal = Cart.total();
-        const ongkir   = freeOngkir ? 0 : 25000;
-        const afterDiskon = subtotal * (1 - diskon);
-        const ppn      = Math.round(afterDiskon * 0.11);
-        const total    = afterDiskon + ongkir + ppn;
+        // Kalkulasi biaya akurat (FR-09, NFR-06, DEF-04)
+        const subtotal      = Cart.total();
+        const nominalDiskon = Math.round(subtotal * diskon);
+        const ongkir        = freeOngkir ? 0 : 25000;
+        const afterDiskon   = subtotal - nominalDiskon;
+        const ppn           = Math.round(afterDiskon * 0.11);
+        const total         = afterDiskon + ongkir + ppn;
 
         if (subEl)    subEl.textContent    = fmt(subtotal);
         if (ongkirEl) ongkirEl.textContent = freeOngkir ? 'GRATIS 🎉' : fmt(ongkir);
+        if (diskonEl) diskonEl.textContent = nominalDiskon > 0 ? '— ' + fmt(nominalDiskon) : '— Rp 0';
         if (ppnEl)    ppnEl.textContent    = fmt(ppn);
-        if (totalEl)  totalEl.textContent  = fmt(Math.round(total));
+        if (totalEl)  totalEl.textContent  = fmt(total);
 
-        // Ringkasan items
         if (itemsEl) {
             itemsEl.innerHTML = ids.map(id => {
                 const p = PRODUK_DATA[id]; if (!p) return '';
@@ -468,7 +731,6 @@ function initKeranjang() {
             }).join('');
         }
 
-        // Event listeners
         listEl.querySelectorAll('.qty-btn').forEach(btn => {
             btn.addEventListener('click', () => {
                 const id = btn.dataset.id;
@@ -482,7 +744,8 @@ function initKeranjang() {
 
         listEl.querySelectorAll('.qty-input').forEach(inp => {
             inp.addEventListener('change', () => {
-                Cart.updateQty(inp.dataset.id, inp.value);
+                const val = parseInt(inp.value, 10);
+                Cart.updateQty(inp.dataset.id, isNaN(val) || val < 1 ? 1 : val);
                 render();
             });
         });
@@ -496,22 +759,28 @@ function initKeranjang() {
         });
     }
 
-    // Promo
+    // Validasi Kode Promo + Masa Berlaku (FR-08, DEF-12)
     const btnPromo = document.querySelector('[data-action="apply-promo"]');
     if (btnPromo) {
         btnPromo.addEventListener('click', () => {
-            // PERBAIKAN DI BARIS INI:
-            const kode = promoInput ? promoInput.value.trim().toUpperCase() : '';
-            
-            if (!kode) { showToast('Masukkan kode promo terlebih dahulu', 'error'); return; }
-            if (PROMOS[kode] === undefined) { showToast('❌ Kode promo tidak valid', 'error'); return; }
-            if (PROMOS[kode] === 'free') { freeOngkir = true; diskon = 0; showToast('🎉 Ongkos kirim GRATIS!'); }
-            else { diskon = PROMOS[kode]; freeOngkir = false; showToast(`🎉 Diskon ${diskon * 100}% berhasil diterapkan!`); }
+            const res = validatePromoCode(promoInput ? promoInput.value : '');
+            if (!res.valid) {
+                showToast(res.message, 'error');
+                return;
+            }
+            if (res.promo.type === 'free') {
+                freeOngkir = true;
+                diskon = 0;
+                showToast('🎉 Ongkos kirim GRATIS!');
+            } else {
+                diskon = res.promo.value;
+                freeOngkir = false;
+                showToast(`🎉 Diskon ${Math.round(diskon * 100)}% berhasil diterapkan!`);
+            }
             render();
         });
     }
 
-    // Hapus semua
     document.querySelector('[data-action="hapus-semua"]')?.addEventListener('click', () => {
         if (Cart.count() === 0) return;
         if (!confirm('Kosongkan semua produk dari keranjang?')) return;
@@ -520,10 +789,11 @@ function initKeranjang() {
         render();
     });
 
-    // Lanjut ke pemesanan — wajib login
     document.getElementById('btn-lanjut-pemesanan')?.addEventListener('click', e => {
         if (!Auth.requireLogin()) { e.preventDefault(); return; }
         if (Cart.count() === 0) { e.preventDefault(); showToast('⚠️ Keranjang masih kosong', 'error'); return; }
+        BuyNow.clear();
+        sessionStorage.removeItem('pp_adding_more');
     });
 
     render();
@@ -536,6 +806,8 @@ function initKatalog() {
     const grid = document.getElementById('galeri-produk');
     if (!grid) return;
 
+    updateAddingMoreBanner();
+
     const cards       = Array.from(grid.querySelectorAll('.produk-card'));
     const countEl     = document.querySelector('.katalog-count strong');
     const searchInput = document.querySelector('.search-wrap input');
@@ -547,15 +819,11 @@ function initKatalog() {
     function filterCards() {
         const elKat = document.querySelector('input[name="kategori"]:checked');
         const katVal = elKat ? elKat.value : 'semua';
-        
-        // PERBAIKAN 1: Hilangkan ?. pada searchInput
         const q = searchInput ? searchInput.value.toLowerCase().trim() : '';
 
         let visible = 0;
         cards.forEach(card => {
             const kat = card.dataset.kategori || '';
-            
-            // PERBAIKAN 2: Hilangkan ?. pada pencarian nama produk
             const elName = card.querySelector('.produk-name');
             const name = elName ? elName.textContent.toLowerCase() : '';
 
@@ -569,13 +837,9 @@ function initKatalog() {
         updateCount(visible);
     }
 
-    // Kategori radio
     document.querySelectorAll('input[name="kategori"]').forEach(r => r.addEventListener('change', filterCards));
-
-    // Search
     searchInput?.addEventListener('input', filterCards);
 
-    // Reset filter
     document.querySelector('[data-action="reset-filter"]')?.addEventListener('click', () => {
         const semua = document.querySelector('input[name="kategori"][value="semua"]');
         if (semua) semua.checked = true;
@@ -584,18 +848,24 @@ function initKatalog() {
         showToast('Filter direset');
     });
 
-    // Tombol + Keranjang & Beli di katalog
     grid.addEventListener('click', e => {
         const btn = e.target.closest('[data-action]');
         if (!btn) return;
-        const id  = btn.dataset.id;
+        const id = btn.dataset.id;
         if (btn.dataset.action === 'add-cart') {
             Cart.add(id);
         } else if (btn.dataset.action === 'beli') {
             if (!Auth.requireLogin()) return;
+            // Jika sedang dalam alur "+ Tambah Produk Lain" (DEF-03), tambahkan ke keranjang tanpa menghapus produk lama
+            if (sessionStorage.getItem('pp_adding_more') === 'true') {
+                Cart.add(id);
+                sessionStorage.removeItem('pp_adding_more');
+                setTimeout(() => window.location.href = 'pemesanan.html', 600);
+                return;
+            }
             BuyNow.set(id, 1);
             showToast('🛍 Menuju halaman pemesanan...');
-            setTimeout(() => window.location.href = 'pemesanan.html?mode=buynow', 800);
+            setTimeout(() => window.location.href = 'pemesanan.html?mode=buynow', 700);
         }
     });
 
@@ -623,11 +893,10 @@ function initDetail() {
         return;
     }
 
-    // Isi gambar & info dasar
     imgEl.src = p.gambar;
     imgEl.alt = p.nama;
 
-    const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+    const set = (elId, val) => { const el = document.getElementById(elId); if (el) el.textContent = val; };
     set('detail-breadcrumb', p.nama);
     set('detail-kategori', p.kategori.charAt(0).toUpperCase() + p.kategori.slice(1));
     set('detail-nama', p.nama);
@@ -648,11 +917,9 @@ function initDetail() {
         ratingEl.innerHTML = '★'.repeat(full) + '☆'.repeat(5 - full) + ` <span>(${p.jumlahUlasan || 0} ulasan)</span>`;
     }
 
-    // Deskripsi singkat & panjang
     set('detail-desc-short', p.deskripsiSingkat || '');
     set('detail-desc-extra', p.deskripsiPanjang || '');
 
-    // Tabel spesifikasi
     const spekTable = document.getElementById('detail-spek-table');
     if (spekTable && p.spek) {
         spekTable.innerHTML = Object.entries(p.spek).map(([k, v]) =>
@@ -660,7 +927,6 @@ function initDetail() {
         ).join('');
     }
 
-    // Toggle "Baca Selengkapnya"
     const btnBaca  = document.getElementById('btn-baca-lagi');
     const descFull = document.getElementById('detail-desc-full');
     btnBaca?.addEventListener('click', () => {
@@ -669,34 +935,34 @@ function initDetail() {
         btnBaca.textContent = isHidden ? 'Tutup ▴' : 'Baca Selengkapnya ▾';
     });
 
-    // Tombol Tambah ke Keranjang & Beli Sekarang
     document.getElementById('btn-detail-cart')?.addEventListener('click', () => {
         Cart.add(id);
     });
     document.getElementById('btn-detail-beli')?.addEventListener('click', () => {
         if (!Auth.requireLogin()) return;
+        if (sessionStorage.getItem('pp_adding_more') === 'true') {
+            Cart.add(id);
+            sessionStorage.removeItem('pp_adding_more');
+            setTimeout(() => window.location.href = 'pemesanan.html', 600);
+            return;
+        }
         BuyNow.set(id, 1);
         showToast('🛍 Menuju halaman pemesanan...');
-        setTimeout(() => window.location.href = 'pemesanan.html?mode=buynow', 800);
+        setTimeout(() => window.location.href = 'pemesanan.html?mode=buynow', 700);
     });
 }
 
-
+/* ========================================================
+    HALAMAN: PEMESANAN (DEF-02, DEF-03, DEF-04, DEF-05, DEF-06, DEF-10, DEF-12)
+   ======================================================== */
 function initPemesanan() {
-    const produkList   = document.getElementById('pem-produk-list');
+    const produkList = document.getElementById('pem-produk-list');
     if (!produkList) return;
 
-    // Wajib login untuk mengakses halaman pemesanan
-    if (!Auth.requireLogin()) {
-        produkList.closest('.pemesanan-layout').style.display = 'none';
-        return;
-    }
+    // Proteksi rute privat: wajib login, langsung redirect ke login.html (DEF-10 / TC-31)
+    if (!Auth.enforceProtectedRoute()) return;
 
-    /* SUMBER PESANAN
-        Jika datang dari tombol "Beli" satuan (katalog/index/detail) → ?mode=buynow,
-        maka hanya produk itu saja yang diproses, BUKAN seluruh isi keranjang.
-        Jika datang dari halaman Keranjang ("Lanjut ke Pemesanan") → pakai semua isi Cart. */
-    const params  = new URLSearchParams(window.location.search);
+    const params   = new URLSearchParams(window.location.search);
     const isBuyNow = params.get('mode') === 'buynow' && BuyNow.get() !== null;
 
     function getOrderItems() {
@@ -708,17 +974,55 @@ function initPemesanan() {
         return Cart.get();
     }
 
+    function setItemQty(id, newQty) {
+        const q = Math.max(1, Math.min(99, parseInt(newQty, 10) || 1));
+        if (isBuyNow) {
+            BuyNow.set(id, q);
+        } else {
+            Cart.updateQty(id, q);
+        }
+    }
+
+    function removeOrderItem(id) {
+        if (isBuyNow) {
+            BuyNow.clear();
+        } else {
+            Cart.remove(id);
+        }
+    }
+
+    // Validasi real-time No. HP: hanya angka, maks 13 digit (DEF-05 / TC-19)
     const hpInput = document.getElementById('pem-hp');
-    
     if (hpInput) {
         hpInput.addEventListener('input', function() {
-            // 1. Pastikan hanya angka
-            this.value = this.value.replace(/[^0-9]/g, '');
-            
-            // 2. Pastikan panjang tidak lebih dari 13 (menangani copy-paste)
-            if (this.value.length > 13) {
-                this.value = this.value.slice(0, 13);
+            this.value = this.value.replace(/[^0-9]/g, '').slice(0, 13);
+        });
+    }
+
+    // Validasi real-time Kode Pos: hanya angka, maks 5 digit (DEF-06 / TC-20)
+    const kodeposInput = document.getElementById('pem-kodepos');
+    if (kodeposInput) {
+        kodeposInput.addEventListener('input', function() {
+            this.value = this.value.replace(/[^0-9]/g, '').slice(0, 5);
+        });
+    }
+
+    // Tombol "+ Tambah Produk Lain": pertahankan produk yang sudah dipilih (DEF-03 / TC-12)
+    const linkTambah = document.getElementById('link-tambah-produk') || document.querySelector('.link-tambah');
+    if (linkTambah) {
+        linkTambah.addEventListener('click', (e) => {
+            e.preventDefault();
+            if (isBuyNow) {
+                const bn = BuyNow.get();
+                if (bn && PRODUK_DATA[bn.id]) {
+                    const cart = Cart.get();
+                    cart[bn.id] = (cart[bn.id] || 0) + (bn.qty || 1);
+                    Cart.save(cart);
+                    BuyNow.clear();
+                }
             }
+            sessionStorage.setItem('pp_adding_more', 'true');
+            window.location.href = 'katalog.html';
         });
     }
 
@@ -739,7 +1043,7 @@ function initPemesanan() {
     let diskon = 0;
     let freeOngkir = false;
 
-    /* ── TWO-WAY BINDING: auto-save & restore form pemesanan ── */
+    /* Auto-save & restore form pemesanan */
     const FORM_KEY = 'pixelpair_form_pemesanan';
     const formFieldIds = ['pem-nama','pem-nama-belakang','pem-email','pem-hp','pem-alamat','pem-kota','pem-provinsi','pem-kodepos','pem-catatan'];
 
@@ -759,33 +1063,79 @@ function initPemesanan() {
                 const el = document.getElementById(id);
                 if (el && data[id]) el.value = data[id];
             });
+            // Isi otomatis email dari sesi aktif jika kolom email masih kosong
+            const emailEl = document.getElementById('pem-email');
+            if (emailEl && !emailEl.value && Auth.getEmail()) {
+                emailEl.value = Auth.getEmail();
+            }
         } catch { /* ignore */ }
     }
 
-    // Pasang listener auto-save pada setiap field (event input = realtime)
     formFieldIds.forEach(id => {
         const el = document.getElementById(id);
         el?.addEventListener('input', saveFormData);
     });
     restoreFormData();
 
-    // Render produk dari sumber pesanan (buy-now satuan ATAU seluruh cart)
+    // Render produk beserta kontrol ubah jumlah & hapus (DEF-02 / TC-11)
     function renderProduk() {
         const items = getOrderItems();
         const ids   = Object.keys(items);
 
         if (ids.length === 0) {
-            produkList.innerHTML = `<p style="color:var(--txt2);font-size:.9rem">Keranjang kosong. <a href="katalog.html" style="color:var(--clr-cyan)">Pilih produk dulu →</a></p>`;
+            produkList.innerHTML = `<p style="color:var(--txt2);font-size:.9rem">Belum ada produk dipilih. <a href="katalog.html" style="color:var(--clr-cyan)">Pilih produk dulu →</a></p>`;
         } else {
             produkList.innerHTML = ids.map(id => {
                 const p = PRODUK_DATA[id]; if (!p) return '';
                 const qty = items[id];
-                return `<div style="display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--clr-border)">
+                return `
+                <div class="pem-item-row" data-id="${id}" style="display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--clr-border)">
                     <img src="${p.gambar}" alt="${p.nama}" style="width:56px;height:56px;object-fit:contain;border-radius:8px;background:var(--clr-surf2)" />
-                    <div style="flex:1"><p style="font-size:.8rem;color:var(--txt2)">${p.kategori}</p><p style="font-weight:600;font-size:.92rem">${p.nama}</p><p style="color:var(--clr-cyan);font-size:.85rem">×${qty}</p></div>
-                    <strong>${fmt(p.harga * qty)}</strong>
+                    <div style="flex:1;min-width:0">
+                        <p style="font-size:.78rem;color:var(--txt2)">${p.kategori}</p>
+                        <p style="font-weight:600;font-size:.92rem">${p.nama}</p>
+                        <div class="keranjang-qty-wrap" style="margin-top:6px;display:inline-flex;align-items:center;gap:4px">
+                            <button type="button" class="qty-btn pem-qty-btn" data-act="minus" data-id="${id}" aria-label="Kurangi jumlah">−</button>
+                            <input type="number" class="qty-input pem-qty-input" value="${qty}" min="1" max="99" data-id="${id}" style="width:44px;text-align:center" />
+                            <button type="button" class="qty-btn pem-qty-btn" data-act="plus" data-id="${id}" aria-label="Tambah jumlah">+</button>
+                        </div>
+                    </div>
+                    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
+                        <button type="button" class="keranjang-hapus pem-hapus-btn" data-id="${id}" title="Hapus produk">✕</button>
+                        <strong>${fmt(p.harga * qty)}</strong>
+                    </div>
                 </div>`;
             }).join('');
+
+            // Event kontrol jumlah & hapus pada form pemesanan
+            produkList.querySelectorAll('.pem-qty-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const id = btn.dataset.id;
+                    const curr = getOrderItems()[id] || 1;
+                    const next = btn.dataset.act === 'plus' ? curr + 1 : Math.max(1, curr - 1);
+                    setItemQty(id, next);
+                    Cart.updateBadge();
+                    renderProduk();
+                });
+            });
+
+            produkList.querySelectorAll('.pem-qty-input').forEach(inp => {
+                inp.addEventListener('change', () => {
+                    const val = parseInt(inp.value, 10);
+                    setItemQty(inp.dataset.id, isNaN(val) || val < 1 ? 1 : val);
+                    Cart.updateBadge();
+                    renderProduk();
+                });
+            });
+
+            produkList.querySelectorAll('.pem-hapus-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    removeOrderItem(btn.dataset.id);
+                    Cart.updateBadge();
+                    showToast('🗑 Produk dihapus dari pesanan');
+                    renderProduk();
+                });
+            });
         }
         kalkulasi();
     }
@@ -797,19 +1147,20 @@ function initPemesanan() {
     }
 
     function kalkulasi() {
-        const subtotal  = getOrderTotal();
-        const afterDisk = subtotal * (1 - diskon);
-        const ongkir    = getOngkir();
-        const ppn       = Math.round(afterDisk * 0.11);
-        const total     = afterDisk + ongkir + ppn;
+        const subtotal      = getOrderTotal();
+        const nominalDiskon = Math.round(subtotal * diskon);
+        const afterDisk     = subtotal - nominalDiskon;
+        const ongkir        = getOngkir();
+        const ppn           = Math.round(afterDisk * 0.11);
+        const total         = afterDisk + ongkir + ppn;
 
         const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
         set('pem-subtotal', fmt(subtotal));
         set('pem-ongkir',   freeOngkir ? 'GRATIS 🎉' : fmt(ongkir));
+        set('pem-diskon',   nominalDiskon > 0 ? '— ' + fmt(nominalDiskon) : '— Rp 0');
         set('pem-ppn',      fmt(ppn));
-        set('pem-total',    fmt(Math.round(total)));
+        set('pem-total',    fmt(total));
 
-        // Ringkasan items
         const items = getOrderItems();
         const ri    = document.getElementById('pem-ringkasan-items');
         if (ri) {
@@ -826,25 +1177,33 @@ function initPemesanan() {
 
     ongkirRadios.forEach(r => r.addEventListener('change', kalkulasi));
 
-    // Promo
+    // Validasi Kode Promo + Masa Berlaku di Form Pemesanan (FR-08, DEF-04, DEF-12)
     document.querySelector('[data-action="apply-promo"]')?.addEventListener('click', () => {
-        const kode = document.getElementById('pem-promo-input')?.value.trim().toUpperCase();
-        if (!kode) { showToast('Masukkan kode promo terlebih dahulu', 'error'); return; }
-        if (PROMOS[kode] === undefined) { showToast('❌ Kode promo tidak valid', 'error'); return; }
-        if (PROMOS[kode] === 'free') { freeOngkir = true; diskon = 0; showToast('🎉 Ongkos kirim GRATIS!'); }
-        else { diskon = PROMOS[kode]; freeOngkir = false; showToast(`🎉 Diskon ${diskon * 100}% berhasil diterapkan!`); }
+        const res = validatePromoCode(document.getElementById('pem-promo-input')?.value);
+        if (!res.valid) {
+            showToast(res.message, 'error');
+            return;
+        }
+        if (res.promo.type === 'free') {
+            freeOngkir = true;
+            diskon = 0;
+            showToast('🎉 Ongkos kirim GRATIS!');
+        } else {
+            diskon = res.promo.value;
+            freeOngkir = false;
+            showToast(`🎉 Diskon ${Math.round(diskon * 100)}% berhasil diterapkan!`);
+        }
         kalkulasi();
     });
 
     const formCheckout = document.getElementById('form-checkout');
     if (formCheckout) {
         formCheckout.addEventListener('submit', (e) => {
-            e.preventDefault(); // Mencegah halaman memuat ulang otomatis
+            e.preventDefault();
 
-            // Semua kode di bawah ini sudah sejajar dengan e.preventDefault()
             const elNama = document.getElementById('pem-nama');
             const nama = elNama ? elNama.value.trim() : '';
-            
+
             const elNamaBelakang = document.getElementById('pem-nama-belakang');
             const namaBelakang = elNamaBelakang ? elNamaBelakang.value.trim() : '';
 
@@ -866,65 +1225,75 @@ function initPemesanan() {
             const elKodepos = document.getElementById('pem-kodepos');
             const kodepos = elKodepos ? elKodepos.value.trim() : '';
 
-            // Cek satu-satu apakah ada yang kosong (DIUBAH TANPA ?. MENGGUNAKAN VARIABEL DI ATAS)
-            if (!nama) { showToast('⚠️ Nama depan wajib diisi', 'error'); if (elNama) elNama.focus(); return; }
-            if (!namaBelakang) { showToast('⚠️ Nama belakang wajib diisi', 'error'); if (elNamaBelakang) elNamaBelakang.focus(); return; }
-            if (!email || !email.includes('@')) { showToast('⚠️ Email tidak valid', 'error'); if (elEmail) elEmail.focus(); return; }
-            if (!hp || hp.length < 9) { showToast('⚠️ Nomor HP tidak valid', 'error'); if (elHp) elHp.focus(); return; }
-            if (!alamat) { showToast('⚠️ Alamat pengiriman wajib diisi', 'error'); if (elAlamat) elAlamat.focus(); return; }
-            if (!kota) { showToast('⚠️ Kota wajib diisi', 'error'); if (elKota) elKota.focus(); return; }
-            if (!provinsi) { showToast('⚠️ Provinsi wajib dipilih', 'error'); if (elProvinsi) elProvinsi.focus(); return; }
-            if (!kodepos) { showToast('⚠️ Kode pos wajib diisi', 'error'); if (elKodepos) elKodepos.focus(); return; }
-            
+            if (!nama) { showToast('⚠️ Nama depan wajib diisi', 'error'); elNama?.focus(); return; }
+            if (!namaBelakang) { showToast('⚠️ Nama belakang wajib diisi', 'error'); elNamaBelakang?.focus(); return; }
+            if (!email || !email.includes('@')) { showToast('⚠️ Email tidak valid', 'error'); elEmail?.focus(); return; }
+
+            // Validasi ketat Nomor HP: hanya angka 10–13 digit (DEF-05 / TC-19)
+            if (!/^[0-9]{10,13}$/.test(hp)) {
+                showToast('⚠️ Nomor HP harus berupa angka 10 sampai 13 digit!', 'error');
+                elHp?.focus();
+                return;
+            }
+
+            if (!alamat) { showToast('⚠️ Alamat pengiriman wajib diisi', 'error'); elAlamat?.focus(); return; }
+            if (!kota) { showToast('⚠️ Kota wajib diisi', 'error'); elKota?.focus(); return; }
+            if (!provinsi) { showToast('⚠️ Provinsi wajib dipilih', 'error'); elProvinsi?.focus(); return; }
+
+            // Validasi ketat Kode Pos: hanya angka 5 digit (DEF-06 / TC-20)
+            if (!/^[0-9]{5}$/.test(kodepos)) {
+                showToast('⚠️ Kode pos harus berupa 5 digit angka!', 'error');
+                elKodepos?.focus();
+                return;
+            }
+
             if (getOrderCount() === 0) { showToast('⚠️ Tidak ada produk untuk dipesan', 'error'); return; }
 
-            // Generate order
             const orderId = Riwayat.generateId();
             const items = getOrderItems();
-            const produkList = Object.entries(items).map(([id, qty]) => {
+            const produkOrdered = Object.entries(items).map(([id, qty]) => {
                 const p = PRODUK_DATA[id]; return p ? `${p.nama} ×${qty}` : '';
             }).filter(Boolean).join('<br>');
 
-            // Variabel bayar (DIUBAH TANPA ?.)
             const elBayar = document.querySelector('input[name="bayar"]:checked');
             const bayar = elBayar ? elBayar.value : 'bca';
-            
-            const bayarLabel = { bca:'Bank BCA', mandiri:'Bank Mandiri', bni:'Bank BNI', gopay:'GoPay', ovo:'OVO', dana:'DANA', qris:'QRIS', cod:'COD', 'cicilan-6':'Cicilan 6 Bln', 'cicilan-12':'Cicilan 12 Bln', 'cicilan-24':'Cicilan 24 Bln' };
+            const bayarLabel = {
+                bca:'Bank BCA', mandiri:'Bank Mandiri', bni:'Bank BNI',
+                gopay:'GoPay', ovo:'OVO', dana:'DANA', qris:'QRIS',
+                cod:'COD', 'cicilan-6':'Cicilan 6 Bln', 'cicilan-12':'Cicilan 12 Bln', 'cicilan-24':'Cicilan 24 Bln'
+            };
 
-            const subtotal = getOrderTotal();
-            const afterDisk = subtotal * (1 - diskon);
-            const ongkir = getOngkir();
-            const ppn = Math.round(afterDisk * 0.11);
-            const total = Math.round(afterDisk + ongkir + ppn);
+            const subtotal      = getOrderTotal();
+            const nominalDiskon = Math.round(subtotal * diskon);
+            const afterDisk     = subtotal - nominalDiskon;
+            const ongkir        = getOngkir();
+            const ppn           = Math.round(afterDisk * 0.11);
+            const total         = afterDisk + ongkir + ppn;
 
             const now = new Date();
             const tanggal = now.toLocaleDateString('id-ID', { day:'2-digit', month:'short', year:'numeric' });
 
-            // Simpan ke riwayat
             Riwayat.add({
                 id: orderId,
                 tanggal: tanggal,
                 nama: nama + ' ' + namaBelakang,
                 hp: hp,
                 alamat: alamat + ', ' + kota + ', ' + provinsi + ' (' + kodepos + ')',
-                produk: produkList,
+                produk: produkOrdered,
                 qty: getOrderCount(),
                 bayar: bayarLabel[bayar] || bayar,
                 total: total,
                 status: 'proses'
             });
 
-            // Bersihkan sumber pesanan yang relevan SAJA
             if (isBuyNow) {
                 BuyNow.clear();
             } else {
                 Cart.clear();
             }
-
-            // Bersihkan data form yang tersimpan (two-way binding)
+            sessionStorage.removeItem('pp_adding_more');
             localStorage.removeItem(FORM_KEY);
 
-            // Tampilkan modal
             const modal = document.getElementById('modal-konfirmasi');
             const orderEl = document.getElementById('modal-order-id');
             if (orderEl) orderEl.textContent = '#' + orderId;
@@ -937,84 +1306,133 @@ function initPemesanan() {
     renderProduk();
 }
 
-/* =======================================
-    HALAMAN: LOGIN — Form Masuk & Daftar
-   ======================================= */
+/* ========================================================
+    HALAMAN: LOGIN — Masuk, Daftar & SSO Google (DEF-01, DEF-05, DEF-09)
+   ======================================================== */
 function initLogin() {
     if (Auth.isLoggedIn()) {
-        alert('Anda sudah login!'); // Memunculkan pop-up
-        // Alternatif jika ingin pakai toast: showToast('Anda sudah login!');
-        window.location.href = 'index.html'; // Arahkan kembali ke beranda
+        window.location.replace('index.html');
         return;
     }
 
     const formMasuk  = document.querySelector('.panel-masuk form');
     const formDaftar = document.querySelector('.panel-daftar form');
+    const btnGoogle  = document.querySelector('.btn-google');
     if (!formMasuk && !formDaftar) return;
+
+    // Filter input nomor telepon pada form daftar agar hanya angka 10-13 digit (FR-12, UC-06)
+    const regPhoneInput = document.getElementById('reg-phone');
+    if (regPhoneInput) {
+        regPhoneInput.addEventListener('input', function() {
+            this.value = this.value.replace(/[^0-9]/g, '').slice(0, 13);
+        });
+    }
 
     function afterLoginSuccess(email, nama) {
         Auth.login(email, nama);
-        showToast('✅ Login berhasil! Selamat datang kembali.');
-        // Redirect ke halaman sebelumnya jika ada, atau ke katalog
+        showToast('✅ Login berhasil! Selamat datang di PixelPair.');
         const redirectTo = sessionStorage.getItem('pp_redirect_after_login') || 'index.html';
         sessionStorage.removeItem('pp_redirect_after_login');
-        setTimeout(() => { window.location.href = redirectTo; }, 900);
+        setTimeout(() => { window.location.href = redirectTo; }, 800);
     }
 
+    // Login dengan email & kata sandi (DEF-01 / TC-02, TC-03)
     formMasuk?.addEventListener('submit', e => {
         e.preventDefault();
         const email = document.getElementById('login-email')?.value.trim();
         const pass  = document.getElementById('login-pass')?.value.trim();
 
-        if (!email || !email.includes('@')) { showToast('⚠️ Email tidak valid', 'error'); return; }
-        if (!pass || pass.length < 6) { showToast('⚠️ Password minimal 6 karakter', 'error'); return; }
+        if (!email || !email.includes('@')) {
+            showToast('⚠️ Email tidak valid', 'error');
+            return;
+        }
+        if (!pass || pass.length < 6) {
+            showToast('⚠️ Password minimal 6 karakter', 'error');
+            return;
+        }
 
-        afterLoginSuccess(email); // nama akan diambil otomatis dari akun DB jika pernah daftar
+        const check = Auth.verifyCredentials(email, pass);
+        if (!check.ok) {
+            if (check.reason === 'not_found') {
+                showToast('❌ Akun belum terdaftar! Silakan lengkapi pendaftaran di tab Daftar.', 'error');
+                const tabDaftar = document.getElementById('tab-daftar');
+                const regEmail  = document.getElementById('reg-email');
+                if (tabDaftar) tabDaftar.checked = true;
+                if (regEmail) {
+                    regEmail.value = email;
+                    document.getElementById('reg-depan')?.focus();
+                }
+            } else {
+                showToast('❌ Email atau kata sandi salah!', 'error');
+            }
+            return;
+        }
+
+        afterLoginSuccess(check.user.email, check.user.nama);
     });
 
+    // Registrasi akun baru: validasi lengkap & langsung masuk tanpa langkah berulang (FR-01, FR-12, DEF-01)
     formDaftar?.addEventListener('submit', e => {
         e.preventDefault();
-        const depan   = document.getElementById('reg-depan')?.value.trim();
-        const belakang= document.getElementById('reg-belakang')?.value.trim() || '';
-        const email   = document.getElementById('reg-email')?.value.trim();
-        const pass    = document.getElementById('reg-pass')?.value.trim();
-        const confirm = document.getElementById('reg-confirm')?.value.trim();
-        const setuju  = document.querySelector('input[name="setuju"]')?.checked;
+        const depan    = document.getElementById('reg-depan')?.value.trim();
+        const belakang = document.getElementById('reg-belakang')?.value.trim();
+        const email    = document.getElementById('reg-email')?.value.trim();
+        const telepon  = document.getElementById('reg-phone')?.value.trim();
+        const pass     = document.getElementById('reg-pass')?.value.trim();
+        const confirm  = document.getElementById('reg-confirm')?.value.trim();
+        const setuju   = document.querySelector('input[name="setuju"]')?.checked;
 
         if (!depan) { showToast('⚠️ Nama depan wajib diisi', 'error'); return; }
+        if (!belakang) { showToast('⚠️ Nama belakang wajib diisi', 'error'); return; }
         if (!email || !email.includes('@')) { showToast('⚠️ Email tidak valid', 'error'); return; }
+        if (!/^[0-9]{10,13}$/.test(telepon)) {
+            showToast('⚠️ Nomor telepon harus berupa angka 10 sampai 13 digit!', 'error');
+            regPhoneInput?.focus();
+            return;
+        }
         if (!pass || pass.length < 8) { showToast('⚠️ Password minimal 8 karakter', 'error'); return; }
         if (pass !== confirm) { showToast('⚠️ Konfirmasi password tidak cocok', 'error'); return; }
         if (!setuju) { showToast('⚠️ Harap setujui Syarat & Ketentuan', 'error'); return; }
 
-        const namaLengkap = (depan + ' ' + belakang).trim();
+        const namaLengkap = `${depan} ${belakang}`.trim();
+        Auth.registerAccount({ nama: namaLengkap, email, telepon, password: pass });
         afterLoginSuccess(email, namaLengkap);
+    });
+
+    // Login dengan Google SSO (TC-04)
+    btnGoogle?.addEventListener('click', e => {
+        e.preventDefault();
+        const googleEmail = 'pelanggan.google@gmail.com';
+        const googleNama  = 'Pengguna Google';
+        Auth.registerAccount({
+            nama: googleNama,
+            email: googleEmail,
+            telepon: '081234567890',
+            password: 'SSO_GOOGLE_VERIFIED'
+        });
+        afterLoginSuccess(googleEmail, googleNama);
     });
 }
 
+/* ========================================================
+    HALAMAN: RIWAYAT PESANAN (DEF-09, DEF-10)
+   ======================================================== */
 function initRiwayat() {
-    const tbody  = document.getElementById('riwayat-tbody');
+    const tbody     = document.getElementById('riwayat-tbody');
     const cardsWrap = document.getElementById('riwayat-cards');
     if (!tbody) return;
 
-    // Riwayat adalah data pribadi — wajib login
-    if (!Auth.requireLogin()) {
-        const toolbar = document.querySelector('.riwayat-toolbar');
-        const tableWrap = document.querySelector('.table-wrap');
-        if (toolbar) toolbar.style.display = 'none';
-        if (tableWrap) tableWrap.style.display = 'none';
-        if (cardsWrap) cardsWrap.style.display = 'none';
-        return;
-    }
+    // Proteksi rute privat: langsung redirect ke login.html jika belum login (DEF-10 / TC-31)
+    if (!Auth.enforceProtectedRoute()) return;
 
     const filter = document.getElementById('riwayat-filter');
     const search = document.getElementById('riwayat-search');
 
     const STATUS_LABEL = {
-        proses:    '<span class="status-badge proses">Diproses</span>',
-        dikirim:   '<span class="status-badge dikirim">Dikirim</span>',
-        selesai:   '<span class="status-badge selesai">Selesai</span>',
-        dibatalkan:'<span class="status-badge dibatalkan">Dibatalkan</span>',
+        proses:     '<span class="status-badge proses">Diproses</span>',
+        dikirim:    '<span class="status-badge dikirim">Dikirim</span>',
+        selesai:    '<span class="status-badge selesai">Selesai</span>',
+        dibatalkan: '<span class="status-badge dibatalkan">Dibatalkan</span>',
     };
 
     function attachBatalHandlers(root) {
@@ -1040,7 +1458,7 @@ function initRiwayat() {
 
         if (data.length === 0) {
             const emptyMsg = `Belum ada riwayat pesanan. <a href="katalog.html" style="color:var(--clr-cyan)">Mulai belanja →</a>`;
-            tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:40px;color:var(--txt2)">${emptyMsg}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;padding:40px;color:var(--txt2)">${emptyMsg}</td></tr>`;
             if (cardsWrap) cardsWrap.innerHTML = `<div class="riwayat-empty">${emptyMsg}</div>`;
             return;
         }
@@ -1052,12 +1470,11 @@ function initRiwayat() {
         });
 
         if (filtered.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:40px;color:var(--txt2)">Tidak ada pesanan ditemukan</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;padding:40px;color:var(--txt2)">Tidak ada pesanan ditemukan</td></tr>`;
             if (cardsWrap) cardsWrap.innerHTML = `<div class="riwayat-empty">Tidak ada pesanan ditemukan</div>`;
             return;
         }
 
-        // ===== Render TABEL (desktop) =====
         tbody.innerHTML = filtered.map(row => {
             const bisaBatal = row.status === 'proses';
             return `
@@ -1117,7 +1534,7 @@ function initRiwayat() {
 }
 
 /* =====================================================
-    HALAMAN: INDEX — Tombol produk unggulan di beranda
+    HALAMAN: INDEX — Produk Unggulan & Hero Slider
    ===================================================== */
 function initIndex() {
     const grid = document.getElementById('galeri-unggulan');
@@ -1133,7 +1550,7 @@ function initIndex() {
             if (!Auth.requireLogin()) return;
             BuyNow.set(id, 1);
             showToast('🛍 Menuju halaman pemesanan...');
-            setTimeout(() => window.location.href = 'pemesanan.html?mode=buynow', 800);
+            setTimeout(() => window.location.href = 'pemesanan.html?mode=buynow', 700);
         }
     });
 }
@@ -1182,9 +1599,6 @@ function initThemeToggle() {
     applyTheme();
 }
 
-/* ==================================================== 
-    NAV DRAWER MOBILE - tutup otomatis saat klik link
-    =================================================== */
 function initNavDrawerAutoClose() {
     const navToggle = document.getElementById('nav-toggle');
     if (!navToggle) return;
@@ -1195,53 +1609,25 @@ function initNavDrawerAutoClose() {
     });
 }
 
-function injectLoginModal() {
-    // Mencegah modal disuntikkan dua kali
-    if (document.getElementById('modal-login-required')) return;
-    
-    const modalHTML = `
-        <div id="modal-login-required" style="display:none">
-            <div class="modal-box">
-                <div class="modal-icon">🔐</div>
-                <h2>Login Diperlukan</h2>
-                <p>Kamu harus login terlebih dahulu untuk menambahkan produk ke keranjang atau melakukan pembelian.</p>
-                <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:24px">
-                    <a href="login.html" class="btn btn-primary">Login Sekarang &rarr;</a>
-                    <button class="btn btn-ghost" id="btn-modal-login-close">Nanti Saja</button>
-                </div>
-            </div>
-        </div>`;
-    
-    // Memasukkan modal secara otomatis ke dalam body sebelum tag penutup
-    document.body.insertAdjacentHTML('beforeend', modalHTML);
-    initLoginModal();
-}
-
-/* ==================================================== 
-    HERO SLIDER BERANDA
-   ==================================================== */
 function initHeroSlider() {
     const slides = document.querySelectorAll('.hero-slide');
     const dots = document.querySelectorAll('.slider-dot');
     const prevBtn = document.querySelector('.slider-prev');
     const nextBtn = document.querySelector('.slider-next');
-    
-    if(slides.length === 0) return;
+
+    if (slides.length === 0) return;
 
     let currentIdx = 0;
     let slideInterval;
 
     function showSlide(index) {
-        // Hilangkan kelas active dari semua slide dan dot
         slides.forEach(s => s.classList.remove('active'));
         dots.forEach(d => d.classList.remove('active'));
-        
-        // Atur perulangan indeks
+
         if (index >= slides.length) currentIdx = 0;
         else if (index < 0) currentIdx = slides.length - 1;
         else currentIdx = index;
 
-        // Tampilkan slide dan dot saat ini
         slides[currentIdx].classList.add('active');
         dots[currentIdx].classList.add('active');
     }
@@ -1249,20 +1635,12 @@ function initHeroSlider() {
     function nextSlide() { showSlide(currentIdx + 1); }
     function prevSlide() { showSlide(currentIdx - 1); }
 
-    function startAutoSlide() {
-        slideInterval = setInterval(nextSlide, 5000); // Otomatis pindah setiap 5 detik
-    }
+    function startAutoSlide() { slideInterval = setInterval(nextSlide, 5000); }
+    function resetAutoSlide() { clearInterval(slideInterval); startAutoSlide(); }
 
-    function resetAutoSlide() {
-        clearInterval(slideInterval);
-        startAutoSlide();
-    }
+    if (nextBtn) nextBtn.addEventListener('click', () => { nextSlide(); resetAutoSlide(); });
+    if (prevBtn) prevBtn.addEventListener('click', () => { prevSlide(); resetAutoSlide(); });
 
-    // Event listener untuk tombol navigasi
-    if(nextBtn) nextBtn.addEventListener('click', () => { nextSlide(); resetAutoSlide(); });
-    if(prevBtn) prevBtn.addEventListener('click', () => { prevSlide(); resetAutoSlide(); });
-    
-    // Event listener untuk dots navigasi
     dots.forEach((dot, idx) => {
         dot.addEventListener('click', () => {
             showSlide(idx);
@@ -1274,14 +1652,13 @@ function initHeroSlider() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-    // Selalu jalankan di semua halaman
-    injectLoginModal();
+    Auth.checkSecurityIntegrity();
+    injectGlobalModals();
     Cart.updateBadge();
     initThemeToggle();
     initNavDrawerAutoClose();
     Auth.updateUI();
 
-    // Deteksi halaman berdasarkan ID atau Class unik di masing-masing HTML
     if (document.querySelector('.hero-slider-container')) initHeroSlider();
     if (document.getElementById('keranjang-list'))   initKeranjang();
     if (document.getElementById('galeri-produk'))    initKatalog();

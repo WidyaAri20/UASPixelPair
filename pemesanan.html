@@ -11,6 +11,11 @@
     (function() {
       var theme = localStorage.getItem('pp_theme') || 'dark';
       document.documentElement.setAttribute('data-theme', theme);
+      // Route Guard: cegah akses langsung tanpa login (TC-31 / DEF-10)
+      if (!localStorage.getItem('pp_session_token') || localStorage.getItem('role') || localStorage.getItem('pixelpair_role')) {
+        sessionStorage.setItem('pp_redirect_after_login', 'pemesanan.html');
+        window.location.replace('login.html');
+      }
     })();
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -62,7 +67,6 @@
       </div>
     </section>
 
-
     <div class="container">
       <form id="form-checkout">
       <div class="pemesanan-layout">
@@ -70,9 +74,8 @@
 
           <div class="form-card">
             <h2>🛍 Produk yang Dipesan</h2>
-            <div id="pem-produk-list">
-            </div>
-            <a href="katalog.html" class="link-tambah">+ Tambah Produk Lain</a>
+            <div id="pem-produk-list"></div>
+            <a href="katalog.html" id="link-tambah-produk" class="link-tambah">+ Tambah Produk Lain</a>
           </div>
 
           <div class="form-card">
@@ -92,13 +95,15 @@
               <input type="email" id="pem-email" placeholder="contoh@email.com" required />
             </div>
             <div class="form-group">
-              <label>No. HP <span class="required">*</span></label>
+              <label>No. HP (10–13 digit angka) <span class="required">*</span></label>
               <input 
                 type="tel" 
                 id="pem-hp" 
                 placeholder="08xxxxxxxxxx" 
                 required 
+                minlength="10"
                 maxlength="13" 
+                pattern="[0-9]{10,13}"
                 inputmode="numeric" 
               />
             </div>
@@ -129,8 +134,17 @@
             </div>
             <div class="form-row">
               <div class="form-group">
-                <label>Kode Pos <span class="required">*</span></label>
-                <input type="text" id="pem-kodepos" placeholder="20111" required />
+                <label>Kode Pos (5 digit angka) <span class="required">*</span></label>
+                <input 
+                  type="text" 
+                  id="pem-kodepos" 
+                  placeholder="20111" 
+                  required 
+                  minlength="5"
+                  maxlength="5"
+                  pattern="[0-9]{5}"
+                  inputmode="numeric"
+                />
               </div>
               <div class="form-group">
                 <label>Catatan</label>
@@ -195,7 +209,7 @@
               <input type="text" id="pem-promo-input" placeholder="Masukkan kode promo" />
               <button type="button" class="btn btn-outline btn-sm" data-action="apply-promo">Gunakan</button>
             </div>
-            <p class="promo-hint">💡 PIXELNEW10 · HEMAT20 · GRATISONGKIR</p>
+            <p class="promo-hint">💡 PIXELNEW10 · HEMAT20 · GRATISONGKIR · PIXELOLD50 (Expired)</p>
           </div>
 
         </div>
@@ -203,12 +217,10 @@
         <aside>
           <div class="ringkasan-card sticky-ringkasan">
             <h2>Ringkasan Pesanan</h2>
-            <div style="margin-bottom:var(--sp-md);padding-bottom:var(--sp-md);border-bottom:1px solid var(--clr-border)" id="pem-ringkasan-items">
-              <!-- filled by JS -->
-            </div>
+            <div style="margin-bottom:var(--sp-md);padding-bottom:var(--sp-md);border-bottom:1px solid var(--clr-border)" id="pem-ringkasan-items"></div>
             <div class="hitung-row"><span>Subtotal</span><span id="pem-subtotal">Rp 0</span></div>
             <div class="hitung-row"><span>Ongkos Kirim</span><span id="pem-ongkir">Rp 0</span></div>
-            <div class="hitung-row"><span>Diskon Promo</span><span style="color:var(--clr-green)">— Rp 0</span></div>
+            <div class="hitung-row"><span>Diskon Promo</span><span id="pem-diskon" style="color:var(--clr-green)">— Rp 0</span></div>
             <div class="hitung-row"><span>PPN (11%)</span><span id="pem-ppn">Rp 0</span></div>
             <div class="hitung-row total-row"><strong>Total Bayar</strong><strong id="pem-total">Rp 0</strong></div>
             <div class="ringkasan-info" style="margin-top:var(--sp-lg)">

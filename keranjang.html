@@ -66,7 +66,6 @@
             <button class="btn btn-ghost btn-sm" style="color:var(--clr-red);border-color:rgba(239,68,68,0.3)" data-action="hapus-semua">🗑 Hapus Semua</button>
           </div>
 
-          <!-- Dynamic cart items rendered by JS -->
           <div id="keranjang-list"></div>
 
           <div style="margin-top:var(--sp-xl)">
@@ -81,12 +80,11 @@
               <input type="text" placeholder="Kode promo..." id="promo-input-cart" />
               <button class="btn btn-outline btn-sm" data-action="apply-promo">Pakai</button>
             </div>
-            <p class="promo-hint">💡 PIXELNEW10 · HEMAT20 · GRATISONGKIR</p>
-            <div style="margin-bottom:var(--sp-md);padding-bottom:var(--sp-md);border-bottom:1px solid var(--clr-border)" id="ringkasan-items">
-              <!-- filled by JS -->
-            </div>
+            <p class="promo-hint">💡 PIXELNEW10 · HEMAT20 · GRATISONGKIR · PIXELOLD50 (Expired)</p>
+            <div style="margin-bottom:var(--sp-md);padding-bottom:var(--sp-md);border-bottom:1px solid var(--clr-border)" id="ringkasan-items"></div>
             <div class="hitung-row"><span>Subtotal</span><span id="ringkasan-subtotal">Rp 0</span></div>
             <div class="hitung-row"><span>Ongkos Kirim</span><span id="ringkasan-ongkir">Rp 0</span></div>
+            <div class="hitung-row"><span>Diskon Promo</span><span id="ringkasan-diskon" style="color:var(--clr-green)">— Rp 0</span></div>
             <div class="hitung-row"><span>PPN (11%)</span><span id="ringkasan-ppn">Rp 0</span></div>
             <div class="hitung-row total-row"><strong>Total</strong><strong id="ringkasan-total">Rp 0</strong></div>
             <div class="ringkasan-info" style="margin-top:var(--sp-lg)">
