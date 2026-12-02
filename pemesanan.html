@@ -30,11 +30,15 @@
   <header id="site-header">
     <nav class="navbar container">
       <a href="index.html" class="navbar-brand">
-        <div class="logo-mark"><span class="sq sq-cyan"></span><span class="sq sq-pink"></span><span class="sq sq-gray"></span></div>
+        <div class="logo-mark">
+          <span class="sq sq-cyan"></span>
+          <span class="sq sq-pink"></span>
+          <span class="sq sq-gray"></span>
+        </div>
         <span class="brand-text">Pixel<span>Pair</span></span>
       </a>
       <ul class="nav-links">
-        <li><a href="index.html">Beranda</a></li>
+        <li><a href="index.html" class="active">Beranda</a></li>
         <li><a href="index.html#tentang">Tentang</a></li>
         <li><a href="katalog.html">Produk</a></li>
         <li><a href="riwayat.html">Riwayat</a></li>
@@ -45,10 +49,14 @@
         <button id="theme-toggle" class="btn-icon" title="Toggle Dark/Light">
           <span class="icon-sun">☀️</span><span class="icon-moon">🌙</span>
         </button>
-        <a href="keranjang.html" class="btn-icon">🛒 <span class="cart-count">0</span></a>
-        <a href="login.html" class="btn-icon" title="Login">👤</a>
-        <label for="nav-toggle" class="hamburger-label" aria-label="Toggle menu">
-          <span></span><span></span><span></span>
+        <a href="keranjang.html" class="btn-icon cart-icon" aria-label="Keranjang" title="Keranjang">
+          🛒<span class="cart-count" id="cart-badge">0</span>
+        </a>
+        <a href="login.html" class="btn-icon profile-icon" id="nav-profile-btn" aria-label="Profil Akun" title="Masuk / Daftar">👤</a>
+        <label for="nav-toggle" class="hamburger-label" aria-label="Menu">
+          <span></span>
+          <span></span>
+          <span></span>
         </label>
       </div>
     </nav>
@@ -68,7 +76,7 @@
     </section>
 
     <div class="container">
-      <form id="form-checkout">
+      <form id="form-checkout" novalidate>
       <div class="pemesanan-layout">
         <div>
 
@@ -96,15 +104,16 @@
             </div>
             <div class="form-group">
               <label>No. HP (10–13 digit angka) <span class="required">*</span></label>
-              <input 
-                type="tel" 
-                id="pem-hp" 
-                placeholder="08xxxxxxxxxx" 
-                required 
+              <input
+                type="tel"
+                id="pem-hp"
+                name="hp"
+                inputmode="numeric"
+                placeholder="Contoh: 081234567890"
                 minlength="10"
-                maxlength="13" 
+                maxlength="13"
                 pattern="[0-9]{10,13}"
-                inputmode="numeric" 
+                required
               />
             </div>
           </div>
@@ -122,7 +131,7 @@
               </div>
               <div class="form-group">
                 <label>Provinsi <span class="required">*</span></label>
-                <select id="pem-provinsi">
+                <select id="pem-provinsi" required>
                   <option value="" selected>Pilih Provinsi</option>
                   <option value="Sumatera Utara">Sumatera Utara</option>
                   <option value="DKI Jakarta">DKI Jakarta</option>

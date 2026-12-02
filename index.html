@@ -25,7 +25,11 @@
   <header id="site-header">
     <nav class="navbar container">
       <a href="index.html" class="navbar-brand">
-        <div class="logo-mark"><span class="sq sq-cyan"></span><span class="sq sq-pink"></span><span class="sq sq-gray"></span></div>
+        <div class="logo-mark">
+          <span class="sq sq-cyan"></span>
+          <span class="sq sq-pink"></span>
+          <span class="sq sq-gray"></span>
+        </div>
         <span class="brand-text">Pixel<span>Pair</span></span>
       </a>
       <ul class="nav-links">
@@ -40,10 +44,14 @@
         <button id="theme-toggle" class="btn-icon" title="Toggle Dark/Light">
           <span class="icon-sun">☀️</span><span class="icon-moon">🌙</span>
         </button>
-        <a href="keranjang.html" class="btn-icon">🛒 <span class="cart-count">0</span></a>
-        <a href="login.html" class="btn-icon" title="Login">👤</a>
-        <label for="nav-toggle" class="hamburger-label" aria-label="Toggle menu">
-          <span></span><span></span><span></span>
+        <a href="keranjang.html" class="btn-icon cart-icon" aria-label="Keranjang" title="Keranjang">
+          🛒<span class="cart-count" id="cart-badge">0</span>
+        </a>
+        <a href="login.html" class="btn-icon profile-icon" id="nav-profile-btn" aria-label="Profil Akun" title="Masuk / Daftar">👤</a>
+        <label for="nav-toggle" class="hamburger-label" aria-label="Menu">
+          <span></span>
+          <span></span>
+          <span></span>
         </label>
       </div>
     </nav>
@@ -181,7 +189,7 @@
             </div>
             <div class="produk-body">
               <p class="produk-kategori">Smartphone</p>
-              <h3 class="produk-name">iPhone 15 Pro Max 256GB</h3>
+              <h3 class="produk-name"><a href="detail.html?id=iphone-15">iPhone 15 Pro Max 256GB</a></h3>
               <div class="produk-rating">★★★★★ <span>(312)</span></div>
               <div class="produk-harga-row"><span class="produk-harga">Rp22.490.000</span></div>
             </div>
@@ -200,7 +208,7 @@
             </div>
             <div class="produk-body">
               <p class="produk-kategori">Laptop</p>
-              <h3 class="produk-name">ASUS ROG Zephyrus G14 2024</h3>
+              <h3 class="produk-name"><a href="detail.html?id=rog-g14">ASUS ROG Zephyrus G14 2024</a></h3>
               <div class="produk-rating">★★★★★ <span>(189)</span></div>
               <div class="produk-harga-row"><span class="produk-harga">Rp27.490.000</span></div>
             </div>
@@ -219,7 +227,7 @@
             </div>
             <div class="produk-body">
               <p class="produk-kategori">Audio</p>
-              <h3 class="produk-name">Sony WH-1000XM5 Headphone</h3>
+              <h3 class="produk-name"><a href="detail.html?id=sony-wh">Sony WH-1000XM5 Headphone</a></h3>
               <div class="produk-rating">★★★★★ <span>(421)</span></div>
               <div class="produk-harga-row"><span class="produk-harga">Rp4.290.000</span></div>
             </div>
@@ -238,7 +246,7 @@
             </div>
             <div class="produk-body">
               <p class="produk-kategori">Wearable</p>
-              <h3 class="produk-name">Apple Watch Series 9 GPS 45mm</h3>
+              <h3 class="produk-name"><a href="detail.html?id=applewatch">Apple Watch Series 9 GPS 45mm</a></h3>
               <div class="produk-rating">★★★★ <span>(98)</span></div>
               <div class="produk-harga-row"><span class="produk-harga">Rp7.490.000</span></div>
             </div>
@@ -435,11 +443,11 @@
         <div class="footer-col">
           <h4>Layanan</h4>
           <ul class="footer-links">
-            <li><a>Garansi &amp; Retur</a></li>
-            <li><a>Cicilan 0%</a></li>
-            <li><a>Service Center</a></li>
-            <li><a>Konsultasi Gratis</a></li>
-            <li><a>Packing Aman</a></li>
+            <li><a href="#layanan">Garansi &amp; Retur</a></li>
+            <li><a href="#layanan">Cicilan 0%</a></li>
+            <li><a href="#layanan">Service Center</a></li>
+            <li><a href="#layanan">Konsultasi Gratis</a></li>
+            <li><a href="#layanan">Packing Aman</a></li>
           </ul>
         </div>
         <div class="footer-col">

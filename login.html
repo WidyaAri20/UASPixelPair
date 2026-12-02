@@ -35,7 +35,7 @@
         <span class="brand-text">Pixel<span>Pair</span></span>
       </a>
       <ul class="nav-links">
-        <li><a href="index.html">Beranda</a></li>
+        <li><a href="index.html" class="active">Beranda</a></li>
         <li><a href="index.html#tentang">Tentang</a></li>
         <li><a href="katalog.html">Produk</a></li>
         <li><a href="riwayat.html">Riwayat</a></li>
@@ -43,11 +43,17 @@
         <li><a href="index.html#kontak">Kontak</a></li>
       </ul>
       <div class="navbar-actions">
-        <button id="theme-toggle" class="btn-icon" title="Toggle Dark/Light"><span class="icon-sun">☀️</span><span class="icon-moon">🌙</span></button>
-        <a href="keranjang.html" class="btn-icon">🛒 <span class="cart-count">0</span></a>
-        <a href="login.html" class="btn-icon" title="Login">👤</a>
-        <label for="nav-toggle" class="hamburger-label" aria-label="Toggle menu">
-          <span></span><span></span><span></span>
+        <button id="theme-toggle" class="btn-icon" title="Toggle Dark/Light">
+          <span class="icon-sun">☀️</span><span class="icon-moon">🌙</span>
+        </button>
+        <a href="keranjang.html" class="btn-icon cart-icon" aria-label="Keranjang" title="Keranjang">
+          🛒<span class="cart-count" id="cart-badge">0</span>
+        </a>
+        <a href="login.html" class="btn-icon profile-icon" id="nav-profile-btn" aria-label="Profil Akun" title="Masuk / Daftar">👤</a>
+        <label for="nav-toggle" class="hamburger-label" aria-label="Menu">
+          <span></span>
+          <span></span>
+          <span></span>
         </label>
       </div>
     </nav>
@@ -81,7 +87,7 @@
           <label for="tab-daftar">Daftar gratis</label>
         </p>
 
-        <form action="#" method="post">
+        <form action="#" method="post" novalidate>
           <div class="lg-group">
             <label for="login-email">Email / Nama Akun <span class="required">*</span></label>
             <input type="email" id="login-email" name="email" placeholder="email@contoh.com" required autocomplete="email" />
@@ -109,7 +115,7 @@
           <label for="tab-masuk">Masuk di sini</label>
         </p>
 
-        <form action="#" method="post">
+        <form action="#" method="post" novalidate>
           <div class="lg-row-2">
             <div class="lg-group">
               <label for="reg-depan">Nama Depan <span class="required">*</span></label>

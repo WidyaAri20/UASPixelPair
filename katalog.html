@@ -41,11 +41,17 @@
         <li><a href="index.html#kontak">Kontak</a></li>
       </ul>
       <div class="navbar-actions">
-        <button id="theme-toggle" class="btn-icon"><span class="icon-sun">☀️</span><span class="icon-moon">🌙</span></button>
-        <a href="keranjang.html" class="btn-icon">🛒 <span class="cart-count">0</span></a>
-        <a href="login.html" class="btn-icon" title="Login">👤</a>
-        <label for="nav-toggle" class="hamburger-label" aria-label="Toggle menu">
-          <span></span><span></span><span></span>
+        <button id="theme-toggle" class="btn-icon" title="Toggle Dark/Light">
+          <span class="icon-sun">☀️</span><span class="icon-moon">🌙</span>
+        </button>
+        <a href="keranjang.html" class="btn-icon cart-icon" aria-label="Keranjang" title="Keranjang">
+          🛒<span class="cart-count" id="cart-badge">0</span>
+        </a>
+        <a href="login.html" class="btn-icon profile-icon" id="nav-profile-btn" aria-label="Profil Akun" title="Masuk / Daftar">👤</a>
+        <label for="nav-toggle" class="hamburger-label" aria-label="Menu">
+          <span></span>
+          <span></span>
+          <span></span>
         </label>
       </div>
     </nav>
@@ -99,11 +105,10 @@
                   <img src="gambar/Iphone 15 Pro.jpeg" alt="iPhone 15 Pro Max 256GB" loading="lazy" />
                 </a>
                 <div class="produk-badge-wrap"><span class="badge badge-pink">HOT</span></div>
-                <button class="produk-wishlist" title="Wishlist">♡</button>
               </div>
               <div class="produk-body">
                 <p class="produk-kategori">Smartphone</p>
-                <h3 class="produk-name">iPhone 15 Pro Max 256GB</h3>
+                <h3 class="produk-name"><a href="detail.html?id=iphone-15">iPhone 15 Pro Max 256GB</a></h3>
                 <div class="produk-rating">★★★★★ <span>(312)</span></div>
                 <div class="produk-harga-row"><span class="produk-harga">Rp22.490.000</span></div>
               </div>
@@ -120,11 +125,10 @@
                   <img src="gambar/ASUS ROG Zephyrus G14 2024.jpg" alt="ASUS ROG Zephyrus G14 2024" loading="lazy" />
                 </a>
                 <div class="produk-badge-wrap"><span class="badge badge-cyan">BARU</span></div>
-                <button class="produk-wishlist" title="Wishlist">♡</button>
               </div>
               <div class="produk-body">
                 <p class="produk-kategori">Laptop</p>
-                <h3 class="produk-name">ASUS ROG Zephyrus G14 2024</h3>
+                <h3 class="produk-name"><a href="detail.html?id=rog-g14">ASUS ROG Zephyrus G14 2024</a></h3>
                 <div class="produk-rating">★★★★★ <span>(189)</span></div>
                 <div class="produk-harga-row"><span class="produk-harga">Rp27.490.000</span></div>
               </div>
@@ -141,11 +145,10 @@
                   <img src="gambar/Sony-WH1000XM5-2.png" alt="Sony WH-1000XM5" loading="lazy" />
                 </a>
                 <div class="produk-badge-wrap"><span class="badge badge-amber">DISKON</span></div>
-                <button class="produk-wishlist" title="Wishlist">♡</button>
               </div>
               <div class="produk-body">
                 <p class="produk-kategori">Audio</p>
-                <h3 class="produk-name">Sony WH-1000XM5</h3>
+                <h3 class="produk-name"><a href="detail.html?id=sony-wh">Sony WH-1000XM5</a></h3>
                 <div class="produk-rating">★★★★★ <span>(421)</span></div>
                 <div class="produk-harga-row"><span class="produk-harga">Rp4.290.000</span></div>
               </div>
@@ -162,11 +165,10 @@
                   <img src="gambar/Apple Watch Series 9 GPS 45mm.webp" alt="Apple Watch Series 9 GPS 45mm" loading="lazy" />
                 </a>
                 <div class="produk-badge-wrap"><span class="badge badge-green">TERBATAS</span></div>
-                <button class="produk-wishlist" title="Wishlist">♡</button>
               </div>
               <div class="produk-body">
                 <p class="produk-kategori">Wearable</p>
-                <h3 class="produk-name">Apple Watch Series 9 GPS 45mm</h3>
+                <h3 class="produk-name"><a href="detail.html?id=applewatch">Apple Watch Series 9 GPS 45mm</a></h3>
                 <div class="produk-rating">★★★★½ <span>(98)</span></div>
                 <div class="produk-harga-row"><span class="produk-harga">Rp7.490.000</span></div>
               </div>
@@ -183,11 +185,10 @@
                   <img src="gambar/Samsung S24 Ultra.jpeg" alt="Samsung Galaxy S24 Ultra" loading="lazy" />
                 </a>
                 <div class="produk-badge-wrap"><span class="badge badge-pink">BESTSELLER</span></div>
-                <button class="produk-wishlist" title="Wishlist">♡</button>
               </div>
               <div class="produk-body">
                 <p class="produk-kategori">Smartphone</p>
-                <h3 class="produk-name">Samsung Galaxy S24 Ultra</h3>
+                <h3 class="produk-name"><a href="detail.html?id=samsung-s24">Samsung Galaxy S24 Ultra</a></h3>
                 <div class="produk-rating">★★★★★ <span>(276)</span></div>
                 <div class="produk-harga-row"><span class="produk-harga">Rp19.990.000</span></div>
               </div>
@@ -204,11 +205,10 @@
                   <img src="gambar/ASUS ROG Strix G513 Gaming.jpeg" alt="ASUS ROG Strix G513 Gaming" loading="lazy" />
                 </a>
                 <div class="produk-badge-wrap"><span class="badge badge-cyan">BARU</span></div>
-                <button class="produk-wishlist" title="Wishlist">♡</button>
               </div>
               <div class="produk-body">
                 <p class="produk-kategori">Gaming</p>
-                <h3 class="produk-name">ASUS ROG Strix G513 Gaming</h3>
+                <h3 class="produk-name"><a href="detail.html?id=rog-strix">ASUS ROG Strix G513 Gaming</a></h3>
                 <div class="produk-rating">★★★★★ <span>(144)</span></div>
                 <div class="produk-harga-row"><span class="produk-harga">Rp22.990.000</span></div>
               </div>
@@ -225,11 +225,10 @@
                   <img src="gambar/Macbook Air.jpeg" alt="MacBook Air M2 13 256GB" loading="lazy" />
                 </a>
                 <div class="produk-badge-wrap"><span class="badge badge-amber">DISKON</span></div>
-                <button class="produk-wishlist" title="Wishlist">♡</button>
               </div>
               <div class="produk-body">
                 <p class="produk-kategori">Laptop</p>
-                <h3 class="produk-name">MacBook Air M2 13" 256GB</h3>
+                <h3 class="produk-name"><a href="detail.html?id=macbook-m2">MacBook Air M2 13" 256GB</a></h3>
                 <div class="produk-rating">★★★★★ <span>(534)</span></div>
                 <div class="produk-harga-row"><span class="produk-harga">Rp17.490.000</span></div>
               </div>
@@ -245,11 +244,10 @@
                 <a href="detail.html?id=magic-mouse" class="produk-img-link">
                   <img src="gambar/Magic Mouse Apple.jpg" alt="Magic Mouse Apple" loading="lazy" />
                 </a>
-                <button class="produk-wishlist" title="Wishlist">♡</button>
               </div>
               <div class="produk-body">
                 <p class="produk-kategori">Aksesoris</p>
-                <h3 class="produk-name">Magic Mouse Apple</h3>
+                <h3 class="produk-name"><a href="detail.html?id=magic-mouse">Magic Mouse Apple</a></h3>
                 <div class="produk-rating">★★★★★ <span>(210)</span></div>
                 <div class="produk-harga-row"><span class="produk-harga">Rp1.290.000</span></div>
               </div>
@@ -266,11 +264,10 @@
                   <img src="gambar/Xiaomi 14 Ultra 512GB.jpg" alt="Xiaomi 14 Ultra 512GB" loading="lazy" />
                 </a>
                 <div class="produk-badge-wrap"><span class="badge badge-green">VALUE</span></div>
-                <button class="produk-wishlist" title="Wishlist">♡</button>
               </div>
               <div class="produk-body">
                 <p class="produk-kategori">Smartphone</p>
-                <h3 class="produk-name">Xiaomi 14 Ultra 512GB</h3>
+                <h3 class="produk-name"><a href="detail.html?id=xiaomi-14">Xiaomi 14 Ultra 512GB</a></h3>
                 <div class="produk-rating">★★★★½ <span>(167)</span></div>
                 <div class="produk-harga-row"><span class="produk-harga">Rp15.490.000</span></div>
               </div>
@@ -286,11 +283,10 @@
                 <a href="detail.html?id=sony-spk" class="produk-img-link">
                   <img src="gambar/Sony SRS-XB43 Speaker.avif" alt="Sony SRS-XB43 Speaker" loading="lazy" />
                 </a>
-                <button class="produk-wishlist" title="Wishlist">♡</button>
               </div>
               <div class="produk-body">
                 <p class="produk-kategori">Audio</p>
-                <h3 class="produk-name">Sony SRS-XB43 Speaker</h3>
+                <h3 class="produk-name"><a href="detail.html?id=sony-spk">Sony SRS-XB43 Speaker</a></h3>
                 <div class="produk-rating">★★★★★ <span>(89)</span></div>
                 <div class="produk-harga-row"><span class="produk-harga">Rp2.290.000</span></div>
               </div>
@@ -307,11 +303,10 @@
                   <img src="gambar/Lenovo ThinkPad X1 Carbon G12.jpeg" alt="Lenovo ThinkPad X1 Carbon G12" loading="lazy" />
                 </a>
                 <div class="produk-badge-wrap"><span class="badge badge-cyan">BARU</span></div>
-                <button class="produk-wishlist" title="Wishlist">♡</button>
               </div>
               <div class="produk-body">
                 <p class="produk-kategori">Laptop</p>
-                <h3 class="produk-name">Lenovo ThinkPad X1 Carbon G12</h3>
+                <h3 class="produk-name"><a href="detail.html?id=thinkpad">Lenovo ThinkPad X1 Carbon G12</a></h3>
                 <div class="produk-rating">★★★★★ <span>(73)</span></div>
                 <div class="produk-harga-row"><span class="produk-harga">Rp31.990.000</span></div>
               </div>
@@ -328,11 +323,10 @@
                   <img src="gambar/AirPods Pro 2nd Generation.jpeg" alt="AirPods Pro 2nd Generation" loading="lazy" />
                 </a>
                 <div class="produk-badge-wrap"><span class="badge badge-pink">POPULER</span></div>
-                <button class="produk-wishlist" title="Wishlist">♡</button>
               </div>
               <div class="produk-body">
                 <p class="produk-kategori">Aksesoris</p>
-                <h3 class="produk-name">AirPods Pro 2nd Generation</h3>
+                <h3 class="produk-name"><a href="detail.html?id=airpods">AirPods Pro 2nd Generation</a></h3>
                 <div class="produk-rating">★★★★★ <span>(388)</span></div>
                 <div class="produk-harga-row"><span class="produk-harga">Rp3.990.000</span></div>
               </div>
