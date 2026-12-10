@@ -282,9 +282,16 @@ const Auth = {
         localStorage.setItem(this.AKUN_KEY, SecureStore.pack(db));
     },
 
+    isEmailRegistered(email) {
+        const key = String(email || '').trim().toLowerCase();
+        if (!key) return false;
+        const db = this.getAkunDB();
+        return Boolean(db[key]);
+    },
+
     registerAccount({ nama, email, telepon, password }) {
         const db = this.getAkunDB();
-        const key = email.toLowerCase();
+        const key = email.trim().toLowerCase();
         db[key] = {
             nama,
             email: key,
@@ -297,7 +304,7 @@ const Auth = {
 
     verifyCredentials(email, password) {
         const db = this.getAkunDB();
-        const key = email.toLowerCase();
+        const key = email.trim().toLowerCase();
         const user = db[key];
         if (!user) {
             return { ok: false, reason: 'not_found' };
@@ -310,7 +317,7 @@ const Auth = {
     },
 
     login(email, nama) {
-        const key = (email || '').toLowerCase();
+        const key = (email || '').trim().toLowerCase();
         const db = this.getAkunDB();
         const resolvedName = nama || (db[key] && db[key].nama) || (key ? key.split('@')[0] : 'Pelanggan');
 
@@ -329,10 +336,14 @@ const Auth = {
         localStorage.removeItem(this.TOKEN_KEY);
         localStorage.removeItem('pixelpair_auth_email');
         localStorage.removeItem('pixelpair_auth_nama');
-        Cart.clear();
+        localStorage.removeItem('pixelpair_cart_guest');
         BuyNow.clear();
         localStorage.removeItem('pixelpair_form_pemesanan');
         sessionStorage.removeItem('pp_adding_more');
+        this.updateUI();
+        if (typeof Cart !== 'undefined' && Cart.updateBadge) {
+            Cart.updateBadge();
+        }
     },
 
     getEmail() {
@@ -407,14 +418,20 @@ const Auth = {
 };
 
 /* ========================================================
-    CART MODULE (LocalStorage)
+    CART MODULE — Terpisah per Akun di LocalStorage
    ======================================================== */
 const Cart = {
-    KEY: 'pixelpair_cart',
+    getStorageKey() {
+        const session = (typeof Auth !== 'undefined' && Auth.getSession) ? Auth.getSession() : null;
+        if (session && session.email) {
+            return 'pixelpair_cart_' + String(session.email).trim().toLowerCase();
+        }
+        return 'pixelpair_cart_guest';
+    },
 
     get() {
         try {
-            const raw = JSON.parse(localStorage.getItem(this.KEY));
+            const raw = JSON.parse(localStorage.getItem(this.getStorageKey()));
             if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
             const clean = {};
             for (const [id, qty] of Object.entries(raw)) {
@@ -430,7 +447,7 @@ const Cart = {
     },
 
     save(data) {
-        localStorage.setItem(this.KEY, JSON.stringify(data));
+        localStorage.setItem(this.getStorageKey(), JSON.stringify(data));
         this.updateBadge();
     },
 
@@ -459,7 +476,7 @@ const Cart = {
     },
 
     clear() {
-        localStorage.removeItem(this.KEY);
+        localStorage.removeItem(this.getStorageKey());
         this.updateBadge();
     },
 
@@ -570,7 +587,7 @@ function injectGlobalModals() {
                     <div class="modal-icon">👤</div>
                     <h2>Profil Akun</h2>
                     <p id="logout-account-info" style="font-weight:700;color:var(--txt);margin-bottom:6px"></p>
-                    <p style="font-size:.85rem;color:var(--txt2)">Apakah kamu yakin ingin keluar (logout)? Demi keamanan, keranjang belanja akan dikosongkan setelah logout.</p>
+                    <p style="font-size:.85rem;color:var(--txt2)">Apakah kamu yakin ingin keluar (logout) dari akun ini? Isi keranjang belanjamu akan tetap tersimpan pada akun ini saat login kembali.</p>
                     <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:24px">
                         <button type="button" class="btn btn-primary" id="btn-confirm-logout" style="background:#EF4444;border-color:#EF4444">Ya, Keluar</button>
                         <button type="button" class="btn btn-ghost" id="btn-cancel-logout">Batal</button>
@@ -589,7 +606,7 @@ function injectGlobalModals() {
         document.getElementById('btn-confirm-logout')?.addEventListener('click', () => {
             Auth.logout();
             logoutModal.style.display = 'none';
-            showToast('👋 Berhasil logout. Keranjang dikosongkan.');
+            showToast('👋 Berhasil logout.');
             setTimeout(() => { window.location.href = 'index.html'; }, 700);
         });
     }
@@ -998,7 +1015,6 @@ function initPemesanan() {
         }
     }
 
-    // Validasi real-time No. HP: hanya angka, maks 13 digit (aman untuk virtual keyboard mobile)
     const hpInput = document.getElementById('pem-hp');
     if (hpInput) {
         hpInput.addEventListener('input', function() {
@@ -1006,7 +1022,6 @@ function initPemesanan() {
         });
     }
 
-    // Validasi real-time Kode Pos: hanya angka, maks 5 digit (aman untuk virtual keyboard mobile)
     const kodeposInput = document.getElementById('pem-kodepos');
     if (kodeposInput) {
         kodeposInput.addEventListener('input', function() {
@@ -1014,7 +1029,6 @@ function initPemesanan() {
         });
     }
 
-    // Tombol "+ Tambah Produk Lain": pertahankan produk sebelumnya (UAT-11)
     const linkTambah = document.getElementById('link-tambah-produk') || document.querySelector('.link-tambah');
     if (linkTambah) {
         linkTambah.addEventListener('click', (e) => {
@@ -1079,6 +1093,7 @@ function initPemesanan() {
     formFieldIds.forEach(id => {
         const el = document.getElementById(id);
         el?.addEventListener('input', saveFormData);
+        el?.addEventListener('change', saveFormData);
     });
     restoreFormData();
 
@@ -1253,7 +1268,6 @@ function initPemesanan() {
             if (!namaBelakang) { showToast('⚠️ Nama belakang wajib diisi', 'error'); elNamaBelakang?.focus(); return; }
             if (!email || !email.includes('@')) { showToast('⚠️ Email tidak valid', 'error'); elEmail?.focus(); return; }
 
-            // Validasi ketat Nomor HP: hanya angka 10–13 digit (UAT-14)
             if (!/^[0-9]{10,13}$/.test(hp)) {
                 showToast('⚠️ Nomor HP harus berupa 10 sampai 13 digit angka!', 'error');
                 elHp?.focus();
@@ -1264,7 +1278,6 @@ function initPemesanan() {
             if (!kota) { showToast('⚠️ Kota wajib diisi', 'error'); elKota?.focus(); return; }
             if (!provinsi) { showToast('⚠️ Provinsi wajib dipilih', 'error'); elProvinsi?.focus(); return; }
 
-            // Validasi ketat Kode Pos: hanya angka 5 digit (UAT-15)
             if (!/^[0-9]{5}$/.test(kodepos)) {
                 showToast('⚠️ Kode pos harus berupa 5 digit angka!', 'error');
                 elKodepos?.focus();
@@ -1357,7 +1370,6 @@ function initLogin() {
         if (formEl) panel.insertBefore(alertBox, formEl);
     }
 
-    // Filter input nomor telepon pada form daftar agar hanya angka 10-13 digit
     const regPhoneInput = document.getElementById('reg-phone');
     if (regPhoneInput) {
         regPhoneInput.addEventListener('input', function() {
@@ -1376,17 +1388,33 @@ function initLogin() {
     // Login dengan email & kata sandi (UAT-03 & UAT-04)
     formMasuk?.addEventListener('submit', e => {
         e.preventDefault();
-        const email = document.getElementById('login-email')?.value.trim();
-        const pass  = document.getElementById('login-pass')?.value.trim();
+        const emailInput = document.getElementById('login-email');
+        const passInput  = document.getElementById('login-pass');
+        const email = emailInput?.value.trim() || '';
+        const pass  = passInput?.value.trim() || '';
 
-        if (!email || !email.includes('@')) {
-            showToast('⚠️ Email tidak valid', 'error');
-            showAuthAlert('.panel-masuk', '⚠️ Masukkan alamat email yang valid.');
+        if (!email) {
+            showToast('⚠️ Email wajib diisi', 'error');
+            showAuthAlert('.panel-masuk', '⚠️ Masukkan alamat email terlebih dahulu.');
+            emailInput?.focus();
             return;
         }
-        if (!pass || pass.length < 6) {
-            showToast('⚠️ Password minimal 6 karakter', 'error');
-            showAuthAlert('.panel-masuk', '⚠️ Password minimal 6 karakter.');
+        if (!email.includes('@')) {
+            showToast('⚠️ Format email tidak valid', 'error');
+            showAuthAlert('.panel-masuk', '⚠️ Masukkan alamat email yang valid.');
+            emailInput?.focus();
+            return;
+        }
+        if (!pass) {
+            showToast('⚠️ Password wajib diisi', 'error');
+            showAuthAlert('.panel-masuk', '⚠️ Password wajib diisi.');
+            passInput?.focus();
+            return;
+        }
+        if (pass.length < 8) {
+            showToast('⚠️ Password minimal 8 karakter', 'error');
+            showAuthAlert('.panel-masuk', '⚠️ Password minimal 8 karakter.');
+            passInput?.focus();
             return;
         }
 
@@ -1413,32 +1441,56 @@ function initLogin() {
         afterLoginSuccess(check.user.email, check.user.nama);
     });
 
-    // Registrasi akun baru: validasi lengkap & auto-login (UAT-01)
+    // Registrasi akun baru: validasi lengkap, cegah duplikat email & auto-login (UAT-01)
     formDaftar?.addEventListener('submit', e => {
         e.preventDefault();
-        const depan    = document.getElementById('reg-depan')?.value.trim();
-        const belakang = document.getElementById('reg-belakang')?.value.trim();
-        const email    = document.getElementById('reg-email')?.value.trim();
-        const telepon  = document.getElementById('reg-phone')?.value.trim();
-        const pass     = document.getElementById('reg-pass')?.value.trim();
-        const confirm  = document.getElementById('reg-confirm')?.value.trim();
+        const depanInput   = document.getElementById('reg-depan');
+        const belakangInput= document.getElementById('reg-belakang');
+        const emailInput   = document.getElementById('reg-email');
+        const passInput    = document.getElementById('reg-pass');
+        const confirmInput = document.getElementById('reg-confirm');
+
+        const depan    = depanInput?.value.trim() || '';
+        const belakang = belakangInput?.value.trim() || '';
+        const email    = emailInput?.value.trim() || '';
+        const telepon  = regPhoneInput?.value.trim() || '';
+        const pass     = passInput?.value.trim() || '';
+        const confirm  = confirmInput?.value.trim() || '';
         const setuju   = document.querySelector('input[name="setuju"]')?.checked;
 
-        if (!depan) { showToast('⚠️ Nama depan wajib diisi', 'error'); return; }
-        if (!belakang) { showToast('⚠️ Nama belakang wajib diisi', 'error'); return; }
-        if (!email || !email.includes('@')) { showToast('⚠️ Email tidak valid', 'error'); return; }
+        if (!depan) { showToast('⚠️ Nama depan wajib diisi', 'error'); depanInput?.focus(); return; }
+        if (!belakang) { showToast('⚠️ Nama belakang wajib diisi', 'error'); belakangInput?.focus(); return; }
+        if (!email) { showToast('⚠️ Email wajib diisi', 'error'); emailInput?.focus(); return; }
+        if (!email.includes('@')) { showToast('⚠️ Format email tidak valid', 'error'); emailInput?.focus(); return; }
+        if (!telepon) { showToast('⚠️ Nomor telepon wajib diisi', 'error'); regPhoneInput?.focus(); return; }
         if (!/^[0-9]{10,13}$/.test(telepon)) {
             showToast('⚠️ Nomor telepon harus berupa 10 sampai 13 digit angka!', 'error');
             regPhoneInput?.focus();
             return;
         }
-        if (!pass || pass.length < 8) { showToast('⚠️ Password minimal 8 karakter', 'error'); return; }
-        if (pass !== confirm) { showToast('⚠️ Konfirmasi password tidak cocok', 'error'); return; }
+        if (!pass) { showToast('⚠️ Password wajib diisi', 'error'); passInput?.focus(); return; }
+        if (pass.length < 8) { showToast('⚠️ Password minimal 8 karakter', 'error'); passInput?.focus(); return; }
+        if (!confirm) { showToast('⚠️ Konfirmasi password wajib diisi', 'error'); confirmInput?.focus(); return; }
+        if (pass !== confirm) { showToast('⚠️ Konfirmasi password tidak cocok', 'error'); confirmInput?.focus(); return; }
         if (!setuju) { showToast('⚠️ Harap setujui Syarat & Ketentuan', 'error'); return; }
 
         const namaLengkap = `${depan} ${belakang}`.trim();
-        Auth.registerAccount({ nama: namaLengkap, email, telepon, password: pass });
-        afterLoginSuccess(email, namaLengkap);
+        const normalizedEmail = email.toLowerCase();
+
+        // Cek apakah email sudah terdaftar di database akun lokal
+        if (Auth.isEmailRegistered(normalizedEmail)) {
+            showToast('⚠️ Email sudah terdaftar! Silakan masuk melalui tab Masuk.', 'error', 4000);
+            const tabMasuk = document.getElementById('tab-masuk');
+            if (tabMasuk) tabMasuk.checked = true;
+            const loginEmailInput = document.getElementById('login-email');
+            if (loginEmailInput) loginEmailInput.value = email;
+            showAuthAlert('.panel-masuk', `ℹ️ Email "${email}" sudah terdaftar. Silakan masukkan password untuk masuk.`);
+            document.getElementById('login-pass')?.focus();
+            return;
+        }
+
+        Auth.registerAccount({ nama: namaLengkap, email: normalizedEmail, telepon, password: pass });
+        afterLoginSuccess(normalizedEmail, namaLengkap);
     });
 
     // Login dengan Google Simulasi 1-klik (UAT-05)
@@ -1446,12 +1498,14 @@ function initLogin() {
         e.preventDefault();
         const googleEmail = 'pelanggan.google@gmail.com';
         const googleNama  = 'Pengguna Google';
-        Auth.registerAccount({
-            nama: googleNama,
-            email: googleEmail,
-            telepon: '081234567890',
-            password: 'SSO_GOOGLE_VERIFIED'
-        });
+        if (!Auth.isEmailRegistered(googleEmail)) {
+            Auth.registerAccount({
+                nama: googleNama,
+                email: googleEmail,
+                telepon: '081234567890',
+                password: 'SSO_GOOGLE_VERIFIED'
+            });
+        }
         afterLoginSuccess(googleEmail, googleNama);
     });
 }
